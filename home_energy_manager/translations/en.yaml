@@ -1,0 +1,16 @@
+configuration:
+  httpPort:
+    name: HTTP port
+    description: Port of the web interface, REST API, WebSocket and MCP endpoint. Must be free on the host.
+  name:
+    name: Name
+    description: Name shown to companion apps and in the mDNS service.
+  solar:
+    name: Solar array
+    description: "Site and array used for the forecast.solar forecast: latitude, longitude, tilt (declination, 0 = horizontal), azimuth (0 = south, -90 = east, 90 = west) and peak power in kWp."
+  matter:
+    name: Matter
+    description: "Matter operational UDP port (must differ from the Matter Server's 5540) and the two-letter regulatory country code."
+  mdns:
+    name: mDNS
+    description: Host label to answer for as <hostname>.local. Leave empty to disable; Home Assistant already advertises the host.

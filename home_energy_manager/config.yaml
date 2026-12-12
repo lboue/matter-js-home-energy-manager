@@ -1,0 +1,50 @@
+name: Home Energy Manager (matter.js)
+version: "0.1.0"
+slug: home_energy_manager
+description: >-
+  Matter controller that logs power, forecasts solar surplus and schedules
+  appliances into it.
+url: https://github.com/lboue/matter-js-home-energy-manager
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+host_network: true
+webui: "http://[HOST]:[PORT:8080]"
+ports:
+  8080/tcp: 8080
+ports_description:
+  8080/tcp: Web interface, REST API, WebSocket and MCP (set by the httpPort option)
+environment:
+  HEMS_CONFIG: /data/options.json
+  HEMS_DATA_DIR: /data/hems
+options:
+  httpPort: 8080
+  name: Home Energy Manager
+  solar:
+    latitude: 48.8566
+    longitude: 2.3522
+    declination: 30
+    azimuth: 0
+    kwp: 3
+  matter:
+    port: 5580
+    regulatoryCountryCode: FR
+  mdns:
+    hostname: ""
+schema:
+  httpPort: port
+  name: str
+  solar:
+    latitude: float
+    longitude: float
+    declination: int(0,90)
+    azimuth: int(-180,180)
+    kwp: float(0,)
+  matter:
+    port: port
+    regulatoryCountryCode: match(^[A-Z]{2}$)
+  mdns:
+    hostname: str?
