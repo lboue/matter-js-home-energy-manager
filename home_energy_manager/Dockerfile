@@ -8,6 +8,10 @@ ARG HEMS_REPO=https://github.com/lboue/matter-js-home-energy-manager.git
 ARG HEMS_REF=home-assistant-app
 RUN apk add --no-cache git
 WORKDIR /src
+# The clone command never changes, so Docker would reuse a cached clone and ship
+# old code under a new version. The branch's current commit, fetched here,
+# changes whenever the branch moves, which invalidates the clone below.
+ADD https://api.github.com/repos/lboue/matter-js-home-energy-manager/commits/${HEMS_REF} /tmp/hems-ref.json
 RUN git clone --depth 1 --branch "${HEMS_REF}" "${HEMS_REPO}" . \
     && npm ci \
     && npm run build
