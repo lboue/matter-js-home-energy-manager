@@ -1,5 +1,5 @@
 name: Home Energy Manager (matter.js)
-version: "0.2.1"
+version: "0.2.2"
 slug: home_energy_manager
 description: >-
   Matter controller that logs power, forecasts solar surplus and schedules

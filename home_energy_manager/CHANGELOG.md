@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Carbon intensity has its own **Carbon** tab, shown once a source is chosen under Carbon Intensity on the Home page: the intensity now, the CO₂ of today's grid import, and today's and tomorrow's chart. It was on the Forecast page, which needs a solar inverter.
+
 ## 0.2.1
 
 - The app is rebuilt from the latest code on each update. 0.2.0 could install an older build from Docker's cache, without the carbon intensity changes.
