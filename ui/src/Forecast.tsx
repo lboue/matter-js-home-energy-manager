@@ -430,6 +430,92 @@ function TariffSection() {
   )
 }
 
+// GET /api/carbon: 96 x 15-minute grid carbon intensities in gCO2e/kWh,
+// recorded or (forecast_slots) forecast. Served by this server only.
+type CarbonDay = {
+  assigned: boolean
+  slots: (number | null)[]
+  forecast_slots: number[]
+  current?: { grid: number; grid_level: string }
+  import_g?: number
+}
+
+// Today's and tomorrow's carbon intensity as one step line across 48 hours.
+function CarbonChart({ days }: { days: CarbonDay[] }) {
+  const values: (number | null)[] = days.flatMap(d => d.slots.length ? d.slots : Array(96).fill(null))
+  const known = values.filter((v): v is number => v !== null)
+  if (known.length === 0) {
+    return <p style={{ color: '#94a3b8', fontSize: 13 }}>No carbon intensity reported for today or tomorrow yet.</p>
+  }
+  const yMax = Math.max(...known) * 1.1 || 1
+  const slotW = PLOT_W / values.length
+  const x = (i: number) => PAD.left + i * slotW
+  const y = (v: number) => PAD.top + PLOT_H - (v / yMax) * PLOT_H
+  const runs: string[] = []
+  let d = ''
+  values.forEach((v, i) => {
+    if (v === null) { if (d) runs.push(d); d = ''; return }
+    d += d ? ` H${x(i).toFixed(1)} V${y(v).toFixed(1)}` : `M${x(i).toFixed(1)},${y(v).toFixed(1)}`
+    if (i === values.length - 1 || values[i + 1] === null) d += ` H${x(i + 1).toFixed(1)}`
+  })
+  if (d) runs.push(d)
+  const now = currentSlot()
+  const perDay = 96
+  return (
+    <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} style={{ width: '100%', fontFamily: 'inherit' }}>
+      {[0, yMax / 2, yMax].map(t => (
+        <g key={t}>
+          <line x1={PAD.left} y1={y(t)} x2={PAD.left + PLOT_W} y2={y(t)} stroke="#e2e8f0" strokeWidth={1} />
+          <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize={10} fill="#94a3b8">{Math.round(t)} g</text>
+        </g>
+      ))}
+      <line x1={x(perDay)} y1={PAD.top} x2={x(perDay)} y2={PAD.top + PLOT_H} stroke="#cbd5e1" strokeDasharray="3 3" />
+      {runs.map((r, i) => <path key={i} d={r} fill="none" stroke="#22c55e" strokeWidth={2} />)}
+      <line x1={x(now + 0.5)} y1={PAD.top} x2={x(now + 0.5)} y2={PAD.top + PLOT_H} stroke="#3b82f6" strokeWidth={1.5} />
+      {[0, 6, 12, 18, 24, 30, 36, 42].map(h => (
+        <text key={h} x={x((h * 60) / SLOT_MINUTES)} y={SVG_H - 18} textAnchor="middle" fontSize={10} fill="#94a3b8">
+          {String(h % 24).padStart(2, '0')}:00
+        </text>
+      ))}
+      <text x={x(perDay / 2)} y={SVG_H - 4} textAnchor="middle" fontSize={10} fill="#64748b">Today</text>
+      <text x={x(perDay * 1.5)} y={SVG_H - 4} textAnchor="middle" fontSize={10} fill="#64748b">Tomorrow</text>
+    </svg>
+  )
+}
+
+// Hidden where /api/carbon isn't served (the firmware) or no source is assigned.
+function CarbonSection() {
+  const [days, setDays] = useState<CarbonDay[] | null>(null)
+
+  useEffect(() => {
+    const now = new Date()
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    Promise.all([now, tomorrow].map(d =>
+      fetch(`/api/carbon?date=${localDateString(d)}`)
+        .then(r => r.ok ? r.json() as Promise<CarbonDay> : Promise.reject())))
+      .then(setDays)
+      .catch(() => { })
+  }, [])
+
+  if (!days || !days[0].assigned) return null
+  const today = days[0]
+  return (
+    <div style={{ marginTop: 40 }}>
+      <div style={{ marginBottom: 16 }}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#1e293b' }}>Carbon intensity</h2>
+        <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+          Grid carbon intensity in gCO₂e per kWh, from the assigned device.
+          {today.current && <> — now <strong>{today.current.grid} g/kWh</strong> ({today.current.grid_level})</>}
+          {today.import_g !== undefined && <> — grid import today <strong>{(today.import_g / 1000).toFixed(2)} kgCO₂e</strong></>}
+        </p>
+      </div>
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '16px 20px' }}>
+        <CarbonChart days={days} />
+      </div>
+    </div>
+  )
+}
+
 function Forecast() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -606,6 +692,8 @@ function Forecast() {
       <UsageSection />
 
       <TariffSection />
+
+      <CarbonSection />
     </div>
   )
 }

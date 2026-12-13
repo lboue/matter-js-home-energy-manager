@@ -1,8 +1,8 @@
-// Topology graph routes: /api/nodes, /api/edges, /api/topology/{grid,solar,tariff}.
+// Topology graph routes: /api/nodes, /api/edges, /api/topology/{grid,solar,tariff,grid-conditions}.
 
 import type { FastifyInstance } from 'fastify'
 import type { Hems } from '../../hems.js'
-import { NotDeletableError, CONSUMER_UNIT_ID, GRID_NODE_ID } from '../../domain/topology.js'
+import { NotDeletableError, CONSUMER_UNIT_ID, GRID_CONDITIONS_HANDLE, GRID_NODE_ID } from '../../domain/topology.js'
 import { DT_ELECTRICAL_SENSOR, DT_POWER_SOURCE } from '../../domain/deviceRegistry.js'
 import { sendError } from '../http.js'
 import { body } from '../params.js'
@@ -91,6 +91,25 @@ export function registerTopologyRoutes(app: FastifyInstance, hems: Hems): void {
     const node = { id: 'tariff', x: x - 220, y: y + 120 }
     await topo.upsertNode(node.id, node.x, node.y, settings)
     const edge = { id: 'tariff-tariff-out-consumer_unit-tariff', source: 'tariff', sourceHandle: 'tariff-out', target: CONSUMER_UNIT_ID, targetHandle: 'tariff' }
+    await topo.upsertEdge(edge)
+    return { node: { ...node, settings }, edge }
+  })
+
+  // The carbon intensity source (Electrical Grid Conditions cluster).
+  app.put('/api/topology/grid-conditions', async (req, reply) => {
+    const a = roleArgs(body(req))
+    if (!a) return sendError(reply, 400, 'Missing nodeId/endpointId/label')
+    const { x, y } = cuPos()
+    const settings = { label: a.label, type: 'gridConditions', nodeId: a.nodeId, endpointId: a.endpointId }
+    const node = { id: GRID_CONDITIONS_HANDLE, x: x - 220, y: y + 240 }
+    await topo.upsertNode(node.id, node.x, node.y, settings)
+    const edge = {
+      id: 'grid_conditions-conditions-out-consumer_unit-grid_conditions',
+      source: GRID_CONDITIONS_HANDLE,
+      sourceHandle: 'conditions-out',
+      target: CONSUMER_UNIT_ID,
+      targetHandle: GRID_CONDITIONS_HANDLE,
+    }
     await topo.upsertEdge(edge)
     return { node: { ...node, settings }, edge }
   })

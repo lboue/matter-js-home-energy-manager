@@ -1,4 +1,4 @@
-// Logged data: /api/data/*, /api/battery/source, /api/cost/*, /api/tariff*, /api/diagnostics.
+// Logged data: /api/data/*, /api/battery/source, /api/cost/*, /api/tariff*, /api/carbon, /api/diagnostics.
 
 import type { FastifyInstance } from 'fastify'
 import type { Hems } from '../../hems.js'
@@ -67,6 +67,8 @@ export function registerDataRoutes(app: FastifyInstance, hems: Hems): void {
   app.get('/api/cost/slots', async () => hems.energy.costSlotsJson())
 
   app.get('/api/tariff', async req => hems.tariff.dayJson(dateOrToday(req)))
+
+  app.get('/api/carbon', async req => hems.gridConditions.dayJson(dateOrToday(req)))
 
   /**
    * PUT {"from","to","currency","rates":[{"start":"HH:MM","price":6.6}]}: replace

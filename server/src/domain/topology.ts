@@ -4,7 +4,8 @@
 // The graph is the source of truth: nodes + edges persisted as JSON. Roles are
 // not stored — "the handle IS the role": whatever is wired into the consumer
 // unit's `grid` handle is the grid meter, `solar*` handles are generation,
-// `tariff` is the price source, anything else is a load.
+// `tariff` is the price source, `grid_conditions` the carbon intensity source,
+// anything else is a load.
 
 import { EventEmitter } from 'node:events'
 import type { ConfigStore, Graph, GraphEdge, GraphNode } from '../storage/types.js'
@@ -13,6 +14,7 @@ import { isSafeToken } from '../util/time.js'
 
 export const CONSUMER_UNIT_ID = 'consumer_unit'
 export const GRID_NODE_ID = 'grid_meter'
+export const GRID_CONDITIONS_HANDLE = 'grid_conditions'
 
 export type StreamRole = 'grid' | 'solar' | 'load' | 'battery'
 
@@ -211,7 +213,7 @@ export class Topology extends EventEmitter {
         other = e.source
         cuHandle = e.targetHandle
       } else continue
-      if (cuHandle === 'tariff') continue // the tariff source meters nothing
+      if (cuHandle === 'tariff' || cuHandle === GRID_CONDITIONS_HANDLE) continue // tariff and carbon sources meter nothing
       const isGrid = other === GRID_NODE_ID || cuHandle === 'grid'
       const role: StreamRole = isGrid ? 'grid' : cuHandle?.startsWith('solar') ? 'solar' : 'load'
       if (!seen(other)) connected.push([other, role])
@@ -261,7 +263,7 @@ export class Topology extends EventEmitter {
       } else continue
       if (other === GRID_NODE_ID) continue
       if (handle && (handle.startsWith('grid') || handle.startsWith('solar') || handle.startsWith('battery'))) continue
-      if (handle === 'tariff') continue // the tariff source meters nothing
+      if (handle === 'tariff' || handle === GRID_CONDITIONS_HANDLE) continue // tariff and carbon sources meter nothing
       if (!isSafeToken(other)) continue
       if (out.some(a => a.graphId === other)) continue
       if (out.length >= 32) break
@@ -304,19 +306,28 @@ export class Topology extends EventEmitter {
 
   /** The Matter node/endpoint wired to the CU's `tariff` handle, if any. */
   tariffSource(): { nodeId: number; endpointId: number } | undefined {
-    let tariffId: string | undefined
+    return this.cuHandleSource('tariff')
+  }
+
+  /** The Matter node/endpoint wired to the CU's `grid_conditions` handle (carbon intensity), if any. */
+  gridConditionsSource(): { nodeId: number; endpointId: number } | undefined {
+    return this.cuHandleSource(GRID_CONDITIONS_HANDLE)
+  }
+
+  private cuHandleSource(handle: string): { nodeId: number; endpointId: number } | undefined {
+    let nodeId: string | undefined
     for (const e of this.#edges) {
-      if (e.target === CONSUMER_UNIT_ID && e.targetHandle === 'tariff') {
-        tariffId = e.source
+      if (e.target === CONSUMER_UNIT_ID && e.targetHandle === handle) {
+        nodeId = e.source
         break
       }
-      if (e.source === CONSUMER_UNIT_ID && e.sourceHandle === 'tariff') {
-        tariffId = e.target
+      if (e.source === CONSUMER_UNIT_ID && e.sourceHandle === handle) {
+        nodeId = e.target
         break
       }
     }
-    if (!tariffId) return undefined
-    const s = this.findNode(tariffId)?.settings
+    if (!nodeId) return undefined
+    const s = this.findNode(nodeId)?.settings
     if (typeof s?.nodeId === 'number' && typeof s?.endpointId === 'number') {
       return { nodeId: s.nodeId, endpointId: s.endpointId }
     }

@@ -8,6 +8,7 @@ import { ValueCache } from './domain/valueCache.js'
 import { Topology } from './domain/topology.js'
 import { DeviceRegistry } from './domain/deviceRegistry.js'
 import { TariffService } from './domain/tariff.js'
+import { GridConditionsService } from './domain/gridConditions.js'
 import { PowerLogger } from './domain/powerLogger.js'
 import { EnergyAnalytics } from './domain/energy.js'
 import { ForecastSolarProvider, type SolarForecastProvider } from './domain/solarForecast.js'
@@ -25,6 +26,7 @@ export class Hems {
   readonly topology: Topology
   readonly devices: DeviceRegistry
   readonly tariff: TariffService
+  readonly gridConditions: GridConditionsService
   readonly appliances: ApplianceStateService
   readonly subLog: SubscriptionLog
   readonly openAdr: OpenAdrVen
@@ -45,6 +47,7 @@ export class Hems {
     this.topology = new Topology(this.storage.config, this.values)
     this.devices = new DeviceRegistry(this.storage.config)
     this.tariff = new TariffService(this.storage)
+    this.gridConditions = new GridConditionsService(this.storage)
     this.appliances = new ApplianceStateService(this.storage, this.topology, this.values)
     this.subLog = new SubscriptionLog(this.storage)
     this.openAdr = new OpenAdrVen(this.storage, msg => this.broadcast(msg))
@@ -68,16 +71,22 @@ export class Hems {
     this.matter.onCommissioned = ({ vendorName, productName }) =>
       this.broadcast({ type: 'device_commissioned', data: { vendorName, productName } })
     this.matter.appliances = this.appliances
+    this.matter.gridConditions = this.gridConditions
     this.matter.subLog = this.subLog
     const connected = (nodeId: number) => this.matter.isConnected(nodeId)
     this.appliances.setConnectivity(connected)
     this.tariff.prices.isConnected = connected
+    this.gridConditions.isConnected = connected
     this.subLog.setSubscribedNodes(() => this.matter.connectedNodes())
 
     // Re-derive the tariff source after any graph edit; subscribe to a newly assigned one.
     this.topology.on('changed', () => {
       if (this.tariff.refreshSource(this.topology)) {
         const src = this.tariff.source
+        if (src && this.matter.started) void this.matter.ensureConnected(src.nodeId)
+      }
+      if (this.gridConditions.refreshSource(this.topology)) {
+        const src = this.gridConditions.source
         if (src && this.matter.started) void this.matter.ensureConnected(src.nodeId)
       }
       this.powerLogger.refreshStreams()
@@ -95,6 +104,8 @@ export class Hems {
     await this.devices.load()
     await this.tariff.load()
     this.tariff.refreshSource(this.topology)
+    await this.gridConditions.load()
+    this.gridConditions.refreshSource(this.topology)
     this.powerLogger.refreshStreams()
     await this.appliances.refreshLinks()
   }
@@ -112,6 +123,7 @@ export class Hems {
       log.warn('hems', 'Matter disabled by configuration (HEMS_MATTER=0)')
     }
     this.tariff.prices.start()
+    this.gridConditions.start()
     this.powerLogger.start()
     this.energy.start()
     this.jobs.start()
@@ -130,6 +142,7 @@ export class Hems {
     this.energy.stop()
     await this.powerLogger.stop()
     this.tariff.stop()
+    this.gridConditions.stop()
     await this.matter.stop()
     await this.subLog.stop()
   }
