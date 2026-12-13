@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The app is rebuilt from the latest code on each update. 0.2.0 could install an older build from Docker's cache, without the carbon intensity changes.
+
 ## 0.2.0
 
 - Grid carbon intensity: choose the device that publishes it under **Carbon Intensity** on the Home page (Electrical Grid Conditions cluster, on an Electrical Energy Tariff or Device Energy Management device). It is kept separate from the tariff, so your price source stays as it is.
