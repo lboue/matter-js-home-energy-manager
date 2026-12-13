@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Grid carbon intensity: choose the device that publishes it under **Carbon Intensity** on the Home page (Electrical Grid Conditions cluster, on an Electrical Energy Tariff or Device Energy Management device). It is kept separate from the tariff, so your price source stays as it is.
+- The intensity is recorded every 15 minutes, with the device's forecast for the hours to come. The Forecast page charts today and tomorrow and shows the CO₂ of today's grid import; the canvas shows the current value on a Carbon node.
+
 ## 0.1.2
 
 - The Cost page text is larger and easier to read: labels, chart legends and axes, the tooltip, the by-load table and the note at the bottom.
