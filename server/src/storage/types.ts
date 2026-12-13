@@ -127,6 +127,22 @@ export interface TariffStore {
   put(kind: TariffKind, date: string, day: TariffDay): Promise<void>
 }
 
+/**
+ * A day of 96 x 15-minute grid carbon intensities recorded from the Electrical
+ * Grid Conditions cluster, in gCO2e/kWh. `grid` is the grid's intensity,
+ * `local` the premises supply's (net of local generation). `null` = no report.
+ */
+export interface CarbonDay {
+  version: 1
+  grid: (number | null)[]
+  local: (number | null)[]
+}
+
+export interface CarbonStore {
+  get(date: string): Promise<CarbonDay | null>
+  put(date: string, day: CarbonDay): Promise<void>
+}
+
 /** Derived per-day caches (rebuildable from raw data). */
 export type CacheKind = 'cost' | 'split'
 
@@ -236,6 +252,7 @@ export interface Storage {
   forecasts: ForecastStore
   models: ModelStore
   tariffs: TariffStore
+  carbon: CarbonStore
   caches: CacheStore
   config: ConfigStore
   appliances: ApplianceStateStore

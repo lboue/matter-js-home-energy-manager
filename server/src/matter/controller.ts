@@ -29,6 +29,7 @@ import { FabricId, ManualPairingCodeCodec, QrPairingCodeCodec } from '@matter/ty
 import { asBuffer, nextCertificateIdFor, operationalGroupKey, type FirmwareFabric } from './fabricImport.js'
 import type { DeviceRegistry, EndpointStructure } from '../domain/deviceRegistry.js'
 import type { TariffService } from '../domain/tariff.js'
+import { GRID_CONDITIONS_ATTRS, GRID_CONDITIONS_BEHAVIOR, type GridConditionsService } from '../domain/gridConditions.js'
 import type { ValueCache } from '../domain/valueCache.js'
 import { APPLIANCE_BEHAVIORS, type ApplianceStateService } from '../domain/applianceState.js'
 import { SubEvent, type SubscriptionLog } from '../domain/subscriptionLog.js'
@@ -106,6 +107,8 @@ export class MatterController {
   onCommissioned?: (info: { nodeId: number; vendorName: string; productName: string }) => void
   /** Linked appliance devices (Operational State, Mode, Reachable reports). */
   appliances?: ApplianceStateService
+  /** Grid carbon intensity (Electrical Grid Conditions reports). */
+  gridConditions?: GridConditionsService
   /** Subscription diagnostics. */
   subLog?: SubscriptionLog
   /** Last connection state seen per node, for established/terminated events. */
@@ -351,7 +354,7 @@ export class MatterController {
   }
 
   private seedEndpoint(endpoint: Endpoint): void {
-    for (const behaviorId of [...Object.keys(MIRRORED), 'commodityTariff', 'commodityPrice', ...APPLIANCE_BEHAVIORS]) {
+    for (const behaviorId of [...Object.keys(MIRRORED), 'commodityTariff', 'commodityPrice', GRID_CONDITIONS_BEHAVIOR, ...APPLIANCE_BEHAVIORS]) {
       this.onUpdate(endpoint, behaviorId, undefined)
     }
   }
@@ -388,15 +391,18 @@ export class MatterController {
     }
     if (behaviorId === 'commodityTariff') this.tariff.onTariffState(nodeId, endpointId, pick(TARIFF_ATTRS))
     else if (behaviorId === 'commodityPrice') this.tariff.prices.onPriceState(nodeId, endpointId, pick(PRICE_ATTRS))
+    else if (behaviorId === GRID_CONDITIONS_BEHAVIOR) this.gridConditions?.onState(nodeId, endpointId, pick(GRID_CONDITIONS_ATTRS))
   }
 
   private onEvent(endpoint: Endpoint, behaviorId: string, eventName: string, payload: unknown): void {
-    if (behaviorId !== 'commodityPrice' || eventName.toLowerCase() !== 'pricechange') return
+    const isPrice = behaviorId === 'commodityPrice' && eventName.toLowerCase() === 'pricechange'
+    if (!isPrice && behaviorId !== GRID_CONDITIONS_BEHAVIOR) return
     const peer = this.peerOf(endpoint)
     const nodeId = peer ? MatterController.peerNodeId(peer) : undefined
     const endpointId = endpoint.maybeNumber
     if (nodeId === undefined || endpointId === undefined) return
-    this.tariff.prices.onPriceChangeEvent(nodeId, endpointId, payload)
+    if (isPrice) this.tariff.prices.onPriceChangeEvent(nodeId, endpointId, payload)
+    else this.gridConditions?.onEvent(nodeId, endpointId, eventName, payload)
   }
 
   // ---- operations -------------------------------------------------------------

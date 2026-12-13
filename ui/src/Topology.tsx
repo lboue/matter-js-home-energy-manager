@@ -24,6 +24,8 @@ function ConsumerUnitNode({ data }: { data: { label: string } }) {
       <Handle type="target" position={Position.Left} id="grid" style={{ top: '30%' }} />
       {/* The tariff source prices the grid import; it carries no power. */}
       <Handle type="target" position={Position.Left} id="tariff" style={{ top: '70%' }} />
+      {/* The carbon intensity source (Electrical Grid Conditions); it carries no power either. */}
+      <Handle type="target" position={Position.Left} id="grid_conditions" style={{ top: '90%' }} />
       <Handle type="target" position={Position.Bottom} id="solar_input" />
       {/* Fixed feed to the Unallocated node; not a circuit the user can wire. */}
       <Handle type="source" position={Position.Top} id="unallocated" isConnectable={false} />
@@ -433,10 +435,46 @@ function TariffNode({ data }: { data: DeviceNodeData }) {
   )
 }
 
-// Tariff edges carry pricing, not power: draw them as a plain dashed line.
+// The device publishing the Electrical Grid Conditions (carbon intensity).
+// Wired to the consumer unit's `grid_conditions` handle; shows the grid's
+// intensity right now. Absent from the firmware, so /api/carbon may 404.
+function GridConditionsNode({ data }: { data: DeviceNodeData }) {
+  const [current, setCurrent] = useState<{ grid: number; grid_level: string } | null>(null)
+  useEffect(() => {
+    const load = () => {
+      const d = new Date()
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      fetch(`/api/carbon?date=${date}`)
+        .then(r => r.ok ? r.json() : Promise.reject())
+        .then((j: { current?: { grid: number; grid_level: string } }) => setCurrent(j.current ?? null))
+        .catch(() => { })
+    }
+    load()
+    const timer = setInterval(load, 5 * 60 * 1000)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <>
+      <div style={{ padding: '4px 10px', background: '#dcfce7', borderBottom: '1px solid #bbf7d0', fontSize: 12, fontWeight: 600, color: '#1e293b', whiteSpace: 'nowrap' }}>
+        Carbon | {data.label}
+      </div>
+      <div style={{ padding: '5px 10px', fontSize: 12, textAlign: 'right' }}>
+        {current ? `${current.grid} gCO₂/kWh · ${current.grid_level}` : '—'}
+      </div>
+      <Handle type="source" position={Position.Right} id="conditions-out" />
+    </>
+  )
+}
+
+// Tariff and carbon edges carry information, not power: draw them as a plain dashed line.
 const TARIFF_EDGE_STYLE = { strokeDasharray: '4 4', stroke: '#f59e0b' }
+const CARBON_EDGE_STYLE = { strokeDasharray: '4 4', stroke: '#22c55e' }
+const isCarbonEdge = (e: { targetHandle?: string | null; sourceHandle?: string | null }) =>
+  e.targetHandle === 'grid_conditions' || e.sourceHandle === 'grid_conditions'
 const isTariffEdge = (e: { targetHandle?: string | null; sourceHandle?: string | null }) =>
-  e.targetHandle === 'tariff' || e.sourceHandle === 'tariff'
+  e.targetHandle === 'tariff' || e.sourceHandle === 'tariff' || isCarbonEdge(e)
+const infoEdgeStyle = (e: { targetHandle?: string | null; sourceHandle?: string | null }) =>
+  isCarbonEdge(e) ? CARBON_EDGE_STYLE : TARIFF_EDGE_STYLE
 
 const nodeTypes = {
   consumerUnit: ConsumerUnitNode,
@@ -447,6 +485,7 @@ const nodeTypes = {
   battery: BatteryNode,
   subConsumerUnit: SubConsumerUnitNode,
   tariff: TariffNode,
+  gridConditions: GridConditionsNode,
   unallocated: UnallocatedNode,
   // Legacy: graphs saved before the sub-CU replaced the Henley block render with
   // the same component so they still display.
@@ -929,7 +968,7 @@ function Topology() {
   const onConnect = useCallback((params: any) => {
     const edgeId = [params.source, params.sourceHandle, params.target, params.targetHandle].filter(Boolean).join('-')
     const newEdge = isTariffEdge(params)
-      ? { ...params, id: edgeId, style: TARIFF_EDGE_STYLE }
+      ? { ...params, id: edgeId, style: infoEdgeStyle(params) }
       : { ...params, id: edgeId, type: 'powerFlow', data: { kw: 0 } }
     setEdges(eds => addEdge(newEdge, eds))
     fetch('/api/edges', {
@@ -1140,7 +1179,7 @@ function Topology() {
             // The metered node may be at either end: a meter feeds into the CU
             // (it is the source), an appliance hangs off the CU (it is the target).
             if (isTariffEdge(e)) {
-              return { id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle, targetHandle: e.targetHandle, style: TARIFF_EDGE_STYLE }
+              return { id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle, targetHandle: e.targetHandle, style: infoEdgeStyle(e) }
             }
             const meteredId = edgePowerNodeId(e)
             const power = powerByNode.get(meteredId)

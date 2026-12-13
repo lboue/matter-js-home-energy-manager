@@ -45,7 +45,8 @@ export function connectedNodes(nodes: SavedNodeConfig[], edges: SavedEdgeConfig[
 
   for (const { otherId, cuHandle } of cuHandles(edges)) {
     if (seen.has(otherId)) continue
-    if (cuHandle === 'tariff') continue // the tariff source prices power; it doesn't meter any
+    // The tariff and carbon intensity sources describe power; they don't meter any.
+    if (cuHandle === 'tariff' || cuHandle === 'grid_conditions') continue
     seen.add(otherId)
     result.push({
       graphId: otherId,

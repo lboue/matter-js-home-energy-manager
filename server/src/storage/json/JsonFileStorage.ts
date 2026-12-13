@@ -7,6 +7,7 @@
 //   models/surplus-model.json                surplus regression
 //   models/profile-<graphId>.json            appliance profiles
 //   tariff/<tariff|price>/<YYYY-MM-DD>.json  96-slot price days
+//   carbon/<YYYY-MM-DD>.json                 96-slot grid carbon intensity days
 //   cache/<cost|split>/<YYYY-MM-DD>.json     derived per-day caches
 //   config/nodes.json, config/devices.json   topology graph + device registry
 //   appliance/state-<graphId>/<YYYY-MM-DD>.ndjson  linked appliance device state per minute
@@ -32,6 +33,8 @@ import type {
   EventLogStore,
   CacheKind,
   CacheStore,
+  CarbonDay,
+  CarbonStore,
   ConfigStore,
   DeviceRegistryData,
   ForecastKind,
@@ -262,6 +265,22 @@ class JsonTariffStore implements TariffStore {
   }
 }
 
+class JsonCarbonStore implements CarbonStore {
+  constructor(private root: string) {}
+  private file(date: string): string {
+    checkDate(date)
+    return path.join(this.root, 'carbon', `${date}.json`)
+  }
+  async get(date: string): Promise<CarbonDay | null> {
+    if (!isValidDate(date)) return null
+    const d = await readJson<CarbonDay>(this.file(date))
+    return d && Array.isArray(d.grid) && Array.isArray(d.local) ? d : null
+  }
+  async put(date: string, day: CarbonDay): Promise<void> {
+    await writeJson(this.file(date), day)
+  }
+}
+
 class JsonCacheStore implements CacheStore {
   constructor(private root: string) {}
   private file(kind: CacheKind, date: string): string {
@@ -382,13 +401,14 @@ class JsonDocumentStore implements DocumentStore {
 }
 
 /** Top-level folders this store owns (the Matter fabric store lives beside them). */
-const OWNED_DIRS = ['series', 'hourly', 'forecast', 'models', 'tariff', 'cache', 'config', 'appliance', 'logs', 'state']
+const OWNED_DIRS = ['series', 'hourly', 'forecast', 'models', 'tariff', 'carbon', 'cache', 'config', 'appliance', 'logs', 'state']
 
 export class JsonFileStorage implements Storage {
   readonly series: SeriesStore
   readonly forecasts: ForecastStore
   readonly models: ModelStore
   readonly tariffs: TariffStore
+  readonly carbon: CarbonStore
   readonly caches: CacheStore
   readonly config: ConfigStore
   readonly appliances: ApplianceStateStore
@@ -400,6 +420,7 @@ export class JsonFileStorage implements Storage {
     this.forecasts = new JsonForecastStore(root)
     this.models = new JsonModelStore(root)
     this.tariffs = new JsonTariffStore(root)
+    this.carbon = new JsonCarbonStore(root)
     this.caches = new JsonCacheStore(root)
     this.config = new JsonConfigStore(root)
     this.appliances = new JsonApplianceStateStore(root)

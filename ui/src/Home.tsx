@@ -301,6 +301,19 @@ function TariffModal(props: EndpointModalProps) {
   )
 }
 
+// The carbon intensity source: an endpoint with the Electrical Grid Conditions
+// cluster, on an Electrical Energy Tariff or Device Energy Management device.
+function GridConditionsModal(props: EndpointModalProps) {
+  return (
+    <EndpointSelectModal {...props}
+      title="Select Carbon Intensity"
+      description="Choose the device that publishes grid carbon intensity (Electrical Grid Conditions cluster)."
+      emptyText="No Electrical Energy Tariff or Device Energy Management devices found."
+      deviceTypeId="0x0513,0x050D"
+      saveUrl="/api/topology/grid-conditions" />
+  )
+}
+
 function SolarInverterModal({ initialSelected, onSave, onClose }: { initialSelected: SimpleDevice | null; onSave: (device: SimpleDevice) => void; onClose: () => void }) {
   type EndpointEntry = { nodeId: number; endpointId: number; label: string; deviceName: string }
 
@@ -689,6 +702,10 @@ function Home() {
   const [solarInverter, setSolarInverter] = useState<SimpleDevice | null>(null)
   const [tariffModalOpen, setTariffModalOpen] = useState(false)
   const [tariff, setTariff] = useState<SimpleDevice | null>(null)
+  const [carbonModalOpen, setCarbonModalOpen] = useState(false)
+  const [carbon, setCarbon] = useState<SimpleDevice | null>(null)
+  // Carbon intensity is served by this server only, not by the firmware.
+  const [carbonSupported, setCarbonSupported] = useState(false)
   const [appliances, setAppliances] = useState<(ApplianceSlot | null)[]>(() => APPLIANCE_SLOTS.map(() => null))
   const [edges, setEdges] = useState<SavedEdge[]>([])
   const [applianceModalSlot, setApplianceModalSlot] = useState<number | null>(null)
@@ -713,6 +730,10 @@ function Home() {
         if (tn?.settings?.nodeId !== undefined && tn.settings.endpointId !== undefined && tn.settings.label) {
           setTariff({ nodeId: tn.settings.nodeId as number, endpointId: tn.settings.endpointId as number, label: tn.settings.label as string, hasElectricalSensor: false, hasSolarPower: false })
         }
+        const gc = data.nodes.find(n => n.id === 'grid_conditions')
+        if (gc?.settings?.nodeId !== undefined && gc.settings.endpointId !== undefined && gc.settings.label) {
+          setCarbon({ nodeId: gc.settings.nodeId as number, endpointId: gc.settings.endpointId as number, label: gc.settings.label as string, hasElectricalSensor: false, hasSolarPower: false })
+        }
         const cu = data.nodes.find(n => n.id === 'consumer_unit')
         if (cu?.x !== undefined && cu.y !== undefined) {
           setCuPos({ x: cu.x, y: cu.y })
@@ -724,6 +745,9 @@ function Home() {
   }, [])
 
   useEffect(() => { loadTopology() }, [loadTopology])
+  useEffect(() => {
+    fetch('/api/carbon').then(r => setCarbonSupported(r.ok)).catch(() => { })
+  }, [])
 
   function handleGridSave(device: SimpleDevice) {
     setGridSensor(device)
@@ -785,6 +809,18 @@ function Home() {
       .catch(() => { })
   }
 
+  function handleCarbonSave(device: SimpleDevice) {
+    setCarbon(device)
+    setCarbonModalOpen(false)
+  }
+
+  function handleCarbonDelete() {
+    fetch('/api/edges/grid_conditions-conditions-out-consumer_unit-grid_conditions', { method: 'DELETE' })
+      .then(() => fetch('/api/nodes/grid_conditions', { method: 'DELETE' }))
+      .then(() => setCarbon(null))
+      .catch(() => { })
+  }
+
   function handleSolarDelete() {
     fetch('/api/edges/solar_inverter-power-out-consumer_unit-solar_input', { method: 'DELETE' })
       .then(() => fetch('/api/nodes/solar_inverter', { method: 'DELETE' }))
@@ -813,6 +849,13 @@ function Home() {
           initialSelected={tariff}
           onSave={handleTariffSave}
           onClose={() => setTariffModalOpen(false)}
+        />
+      )}
+      {carbonModalOpen && (
+        <GridConditionsModal
+          initialSelected={carbon}
+          onSave={handleCarbonSave}
+          onClose={() => setCarbonModalOpen(false)}
         />
       )}
       {applianceModalSlot !== null && (() => {
@@ -873,6 +916,15 @@ function Home() {
               onConfigure={() => setTariffModalOpen(true)}
             />
           )}
+          {carbonSupported && (carbon ? (
+            <ConfiguredSlot label="Carbon Intensity" device={carbon} onReconfigure={() => setCarbonModalOpen(true)} onDelete={handleCarbonDelete} />
+          ) : (
+            <UnconfiguredSlot
+              label="Carbon Intensity"
+              description="Device publishing grid carbon intensity"
+              onConfigure={() => setCarbonModalOpen(true)}
+            />
+          ))}
         </div>
       </section>
 

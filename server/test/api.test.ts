@@ -89,6 +89,18 @@ describe('REST API', () => {
     expect(surplus.statusCode).toBe(200)
   })
 
+  it('places the carbon intensity source and serves its day', async () => {
+    const { app, hems } = await server()
+    const empty = await app.inject({ method: 'GET', url: '/api/carbon?date=2026-06-10' })
+    expect(empty.json()).toMatchObject({ date: '2026-06-10', assigned: false, forecast_slots: [] })
+    const r = await app.inject({ method: 'PUT', url: '/api/topology/grid-conditions', payload: { nodeId: 5, endpointId: 16, label: 'Carbon' } })
+    expect(r.json().edge.targetHandle).toBe('grid_conditions')
+    expect(hems.gridConditions.source).toEqual({ nodeId: 5, endpointId: 16 })
+    const day = await app.inject({ method: 'GET', url: '/api/carbon?date=2026-06-10' })
+    expect(day.json().assigned).toBe(true)
+    expect(day.json().slots).toHaveLength(96)
+  })
+
   it('exposes the companion info endpoint', async () => {
     const { app } = await server()
     const r = await app.inject({ method: 'GET', url: '/api/companion/info' })
