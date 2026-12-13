@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- On the Topology page, a device that feeds power back into the house, such as a plug-in battery or micro-inverter on a circuit, is no longer shown as **Off**. Its link to the consumer unit now animates and shows its power.
+
 ## 0.2.3
 
 - The HEM now reports its **Name** option to other Matter apps (as the controller's NodeLabel) instead of the generic "Home Energy Manager". A new name shows after the app restarts.
