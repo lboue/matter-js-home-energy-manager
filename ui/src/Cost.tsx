@@ -15,7 +15,7 @@ const SOURCE_COLORS = { solar: '#d97706', battery: '#0d9488', grid: '#64748b' }
 const SOURCE_LABELS = { solar: 'Solar', battery: 'Battery', grid: 'Grid' }
 
 const card: CSSProperties = { border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 16px', background: '#fff' }
-const muted: CSSProperties = { fontSize: 12, color: '#64748b' }
+const muted: CSSProperties = { fontSize: 14, color: '#64748b' }
 
 function fmtW(w: number): string {
   return Math.abs(w) >= 1000 ? `${(w / 1000).toFixed(2)} kW` : `${Math.round(w)} W`
@@ -188,27 +188,27 @@ function UnitPriceChart({ day, paid, solarKw, socPct }: {
   const stripTitle = (top: number, label: string, color: string) => (
     <g>
       <rect x={C_PAD.left} y={top - 17} width={8} height={8} rx={2} fill={color} />
-      <text x={C_PAD.left + 13} y={top - 9} fontSize={11} fill="#475569">{label}</text>
+      <text x={C_PAD.left + 13} y={top - 9} fontSize={12} fill="#475569">{label}</text>
     </g>
   )
   const stripScale = (top: number, max: string) => (
     <g>
       <line x1={C_PAD.left} y1={top + STRIP_H} x2={C_PAD.left + C_PLOT_W} y2={top + STRIP_H} stroke="#e2e8f0" />
       <line x1={C_PAD.left} y1={top} x2={C_PAD.left + C_PLOT_W} y2={top} stroke="#f1f5f9" />
-      <text x={C_PAD.left - 6} y={top + 4} textAnchor="end" fontSize={11} fill="#94a3b8">{max}</text>
-      <text x={C_PAD.left - 6} y={top + STRIP_H + 4} textAnchor="end" fontSize={11} fill="#94a3b8">0</text>
+      <text x={C_PAD.left - 6} y={top + 4} textAnchor="end" fontSize={12} fill="#94a3b8">{max}</text>
+      <text x={C_PAD.left - 6} y={top + STRIP_H + 4} textAnchor="end" fontSize={12} fill="#94a3b8">0</text>
     </g>
   )
 
   return (
     <div ref={box} style={{ position: 'relative' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 13, color: '#475569', marginBottom: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 14, color: '#475569', marginBottom: 8 }}>
         {nowPrice !== null && <span>Now <strong>{fmtUnitPrice(nowPrice, day.currency)}</strong></span>}
         <span>Cheapest {fmtUnitPrice(cheapest, day.currency)}</span>
         <span>Dearest {fmtUnitPrice(dearest, day.currency)}</span>
       </div>
       {hasPaid && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 12, color: '#475569', marginBottom: 4 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', fontSize: 14, color: '#475569', marginBottom: 4 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <span style={{ width: 14, height: 2, background: PRICE_COLOR }} />Tariff
           </span>
@@ -223,7 +223,7 @@ function UnitPriceChart({ day, paid, solarKw, socPct }: {
         {yTicks.map(t => (
           <g key={t}>
             <line x1={C_PAD.left} y1={y(t)} x2={C_PAD.left + C_PLOT_W} y2={y(t)} stroke="#e2e8f0" strokeWidth={1} />
-            <text x={C_PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill="#94a3b8">{fmtTick(t)}</text>
+            <text x={C_PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize={12} fill="#94a3b8">{fmtTick(t)}</text>
           </g>
         ))}
         {runs.map((r, i) => (
@@ -264,7 +264,7 @@ function UnitPriceChart({ day, paid, solarKw, socPct }: {
         {now < slots && (
           <g>
             <line x1={x(now + 0.5)} y1={priceTop} x2={x(now + 0.5)} y2={plotBottom} stroke={NOW_COLOR} strokeWidth={1} strokeDasharray="3 3" />
-            <text x={x(now + 0.5)} y={priceTop - 4} textAnchor="middle" fontSize={11} fill={NOW_COLOR}>Now</text>
+            <text x={x(now + 0.5)} y={priceTop - 4} textAnchor="middle" fontSize={12} fill={NOW_COLOR}>Now</text>
           </g>
         )}
         {hover !== null && (
@@ -277,7 +277,7 @@ function UnitPriceChart({ day, paid, solarKw, socPct }: {
           </g>
         )}
         {hours.map(h => (
-          <text key={h} x={x((h * 60) / SLOT_MINUTES)} y={C_H - 6} fontSize={11} fill="#94a3b8"
+          <text key={h} x={x((h * 60) / SLOT_MINUTES)} y={C_H - 6} fontSize={12} fill="#94a3b8"
             textAnchor={h === 0 ? 'start' : h === 24 ? 'end' : 'middle'}>
             {String(h % 24).padStart(2, '0')}:00
           </text>
@@ -287,7 +287,7 @@ function UnitPriceChart({ day, paid, solarKw, socPct }: {
         <div style={{
           position: 'absolute', top: 40, left: tipRight ? tipX - 10 : tipX + 10, transform: tipRight ? 'translateX(-100%)' : undefined,
           pointerEvents: 'none', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 6,
-          boxShadow: '0 2px 8px rgba(15,23,42,.12)', padding: '4px 8px', fontSize: 12, whiteSpace: 'nowrap', color: '#1e293b',
+          boxShadow: '0 2px 8px rgba(15,23,42,.12)', padding: '4px 8px', fontSize: 14, whiteSpace: 'nowrap', color: '#1e293b',
         }}>
           <div style={{ color: '#64748b' }}>{slotTime(hover)}–{slotTime(hover + 1)}</div>
           <div><span style={{ color: '#64748b' }}>Tariff </span><strong>{hp !== null ? fmtUnitPrice(hp, day.currency) : 'No price'}</strong></div>
@@ -339,7 +339,7 @@ export default function Cost() {
   return (
     <div className="mt-4" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {warning && (
-        <div role="status" style={{ padding: '10px 14px', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8, fontSize: 13, color: '#92400e' }}>
+        <div role="status" style={{ padding: '10px 14px', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8, fontSize: 14, color: '#92400e' }}>
           {warning}
         </div>
       )}
@@ -378,7 +378,7 @@ export default function Cost() {
                   style={{ width: `${(sources[k] / consumption) * 100}%`, background: SOURCE_COLORS[k] }} />
               ))}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 8, fontSize: 13 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 8, fontSize: 14 }}>
               {(['solar', 'battery', 'grid'] as const).map(k => (
                 <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ width: 10, height: 10, borderRadius: 2, background: SOURCE_COLORS[k] }} />
@@ -402,7 +402,7 @@ export default function Cost() {
 
       <div style={card}>
         <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 8 }}>By load</div>
-        <table className="table table-sm mb-0" style={{ fontSize: 14 }}>
+        <table className="table table-sm mb-0">
           <thead>
             <tr>
               <th>Load</th>
@@ -425,7 +425,7 @@ export default function Cost() {
         {live.complete === false && <div style={{ ...muted, marginTop: 8 }}>Some meters haven't reported yet.</div>}
       </div>
 
-      <div style={muted}>
+      <div style={{ ...muted, lineHeight: 1.5 }}>
         Grid power the house uses costs the tariff price in force. Power from the battery costs what its grid charge cost, so
         off-peak charge carries its cheap price into the day; the share of the battery charged from solar is free, as is solar
         used directly. The total is shared across the loads by how much each is drawing. Updates every 10 seconds.
