@@ -59,6 +59,11 @@ export function connectedNodes(nodes: SavedNodeConfig[], edges: SavedEdgeConfig[
     ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.label.localeCompare(b.label))
 }
 
+// True when something is wired to the consumer unit's carbon intensity handle.
+export function hasCarbon(edges: SavedEdgeConfig[]): boolean {
+  return cuHandles(edges).some(h => h.cuHandle === 'grid_conditions')
+}
+
 // True when something is wired to the consumer unit's tariff handle.
 export function hasTariff(edges: SavedEdgeConfig[]): boolean {
   return cuHandles(edges).some(h => h.cuHandle === 'tariff')

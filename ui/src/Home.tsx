@@ -812,12 +812,13 @@ function Home() {
   function handleCarbonSave(device: SimpleDevice) {
     setCarbon(device)
     setCarbonModalOpen(false)
+    refreshSetup()
   }
 
   function handleCarbonDelete() {
     fetch('/api/edges/grid_conditions-conditions-out-consumer_unit-grid_conditions', { method: 'DELETE' })
       .then(() => fetch('/api/nodes/grid_conditions', { method: 'DELETE' }))
-      .then(() => setCarbon(null))
+      .then(() => { setCarbon(null); refreshSetup() })
       .catch(() => { })
   }
 

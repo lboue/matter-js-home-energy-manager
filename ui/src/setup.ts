@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { connectedNodes, hasTariff, type SavedEdgeConfig, type SavedNodeConfig } from './topology'
+import { connectedNodes, hasCarbon, hasTariff, type SavedEdgeConfig, type SavedNodeConfig } from './topology'
 
 // What the user has configured so far. Tabs appear as the home is set up, so a
 // new install starts with just Home, Topology and Settings.
@@ -10,6 +10,7 @@ export type Setup = {
   hasLoads: boolean        // a load on a consumer unit circuit
   hasSolarAndGrid: boolean // what the forecast and scheduler need
   hasTariff: boolean
+  hasCarbon: boolean       // a carbon intensity source (Electrical Grid Conditions)
   advanced: boolean        // per-browser opt-in to developer tabs
 }
 
@@ -25,6 +26,7 @@ export const EMPTY_SETUP: Setup = {
   hasLoads: false,
   hasSolarAndGrid: false,
   hasTariff: false,
+  hasCarbon: false,
   advanced: false,
 }
 
@@ -37,6 +39,7 @@ export function deriveSetup(nodes: SavedNodeConfig[], edges: SavedEdgeConfig[], 
     hasLoads: has('appliance'),
     hasSolarAndGrid: has('solar') && has('grid'),
     hasTariff: hasTariff(edges),
+    hasCarbon: hasCarbon(edges),
   }
 }
 
