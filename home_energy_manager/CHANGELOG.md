@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- The HEM now reports its **Name** option to other Matter apps (as the controller's NodeLabel) instead of the generic "Home Energy Manager". A new name shows after the app restarts.
+
 ## 0.2.2
 
 - Carbon intensity has its own **Carbon** tab, shown once a source is chosen under Carbon Intensity on the Home page: the intensity now, the CO₂ of today's grid import, and today's and tomorrow's chart. It was on the Forecast page, which needs a solar inverter.

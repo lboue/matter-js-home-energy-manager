@@ -62,7 +62,7 @@ export class Hems {
     this.solarProvider = overrides.solarProvider ?? new ForecastSolarProvider(config.solar)
     this.jobs = new Jobs(this)
     this.matter = new MatterController(
-      { ...config.matter, storagePath: path.join(config.dataDir, 'matter') },
+      { ...config.matter, nodeLabel: config.name, storagePath: path.join(config.dataDir, 'matter') },
       this.devices,
       this.values,
       this.tariff,
