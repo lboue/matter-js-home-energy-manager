@@ -7,6 +7,7 @@ import Devices from './Devices.tsx'
 import CommissioningWindow from './CommissioningWindow.tsx'
 import Power from './Power.tsx'
 import Cost from './Cost.tsx'
+import Carbon from './Carbon.tsx'
 import Forecast from './Forecast.tsx'
 import Schedule from './Schedule.tsx'
 import Settings from './Settings.tsx'
@@ -43,6 +44,10 @@ const PAGES: Page[] = [
   {
     path: '/cost', label: 'Cost', element: <Cost />, visible: s => s.hasTariff && s.hasMeters,
     needs: <>Assign a <Link to="/">tariff and a grid sensor</Link> to see what your power is costing.</>,
+  },
+  {
+    path: '/carbon', label: 'Carbon', element: <Carbon />, visible: s => s.hasCarbon,
+    needs: <>Assign a <Link to="/">carbon intensity source</Link> to see how clean the grid is.</>,
   },
   {
     path: '/forecast', label: 'Forecast', element: <Forecast />, visible: s => s.hasSolarAndGrid,
