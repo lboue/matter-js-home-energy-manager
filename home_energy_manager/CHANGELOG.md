@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- On the Home page, a device whose Matter subscription has failed is now shown in red with a **Not subscribed** badge, instead of green like a working device. The page checks again every 15 seconds, so the card turns green once the subscription is back.
+
 ## 0.2.4
 
 - On the Topology page, a device that feeds power back into the house, such as a plug-in battery or micro-inverter on a circuit, is no longer shown as **Off**. Its link to the consumer unit now animates and shows its power.

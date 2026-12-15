@@ -98,7 +98,10 @@ function ConfirmRemoveModal({ label, deviceName, onConfirm, onCancel }: { label:
   )
 }
 
-function ConfiguredSlot({ label, device, onReconfigure, onDelete }: { label: string; device: SimpleDevice; onReconfigure: () => void; onDelete: () => void }) {
+// subscribed is the Matter subscription state of the slot's node (from
+// /api/devices); undefined until it has been read.
+function ConfiguredSlot({ label, device, subscribed, onReconfigure, onDelete }: { label: string; device: SimpleDevice; subscribed?: boolean; onReconfigure: () => void; onDelete: () => void }) {
+  const failed = subscribed === false
   const [hovered, setHovered] = useState(false)
   const [trashHovered, setTrashHovered] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -110,7 +113,7 @@ function ConfiguredSlot({ label, device, onReconfigure, onDelete }: { label: str
       style={{
         flex: 1,
         position: 'relative',
-        border: `2px solid ${hovered ? '#3b82f6' : '#86efac'}`,
+        border: `2px solid ${hovered ? '#3b82f6' : failed ? '#fca5a5' : '#86efac'}`,
         borderRadius: 10,
         padding: '20px 16px',
         display: 'flex',
@@ -118,7 +121,7 @@ function ConfiguredSlot({ label, device, onReconfigure, onDelete }: { label: str
         alignItems: 'center',
         gap: 6,
         cursor: 'pointer',
-        background: '#f0fdf4',
+        background: failed ? '#fef2f2' : '#f0fdf4',
         transition: 'border-color .15s',
         minWidth: 0,
       }}
@@ -146,7 +149,7 @@ function ConfiguredSlot({ label, device, onReconfigure, onDelete }: { label: str
       >
         <TrashIcon />
       </button>
-      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: '#16a34a' }}>{label}</div>
+      <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.08em', color: failed ? '#b91c1c' : '#16a34a' }}>{label}</div>
       <div style={{ fontWeight: 600, fontSize: 14, color: '#1e293b', textAlign: 'center' }}>{device.name || device.label}</div>
       <div style={{ fontSize: 12, color: '#64748b' }}>
         Node 0x{device.nodeId.toString(16).toUpperCase()} &middot; EP {device.endpointId}
@@ -154,6 +157,11 @@ function ConfiguredSlot({ label, device, onReconfigure, onDelete }: { label: str
       {device.linkedDevice && (
         <div style={{ fontSize: 12, color: '#64748b' }}>
           {deviceTypeName(device.linkedDevice.deviceType)}: {device.linkedDevice.label}
+        </div>
+      )}
+      {failed && (
+        <div style={{ padding: '1px 8px', borderRadius: 999, fontSize: 10, fontWeight: 600, background: '#fee2e2', color: '#b91c1c' }}>
+          Not subscribed
         </div>
       )}
       <div style={{ marginTop: 4, fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', color: hovered ? '#3b82f6' : '#94a3b8', transition: 'color .15s' }}>
@@ -745,6 +753,22 @@ function Home() {
   }, [])
 
   useEffect(() => { loadTopology() }, [loadTopology])
+
+  // Subscription state per Matter node, polled so a lost or restored
+  // subscription shows without a reload. A node missing from the registry
+  // has no subscription.
+  const [subscribedNodes, setSubscribedNodes] = useState<Set<number> | null>(null)
+  useEffect(() => {
+    const load = () => fetch('/api/devices')
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then((data: { devices: { nodeId: number; hasSubscription: boolean }[] }) =>
+        setSubscribedNodes(new Set(data.devices.filter(d => d.hasSubscription).map(d => d.nodeId))))
+      .catch(() => { })
+    load()
+    const timer = setInterval(load, 15_000)
+    return () => clearInterval(timer)
+  }, [])
+  const subscribed = (d: SimpleDevice) => subscribedNodes ? subscribedNodes.has(d.nodeId) : undefined
   useEffect(() => {
     fetch('/api/carbon').then(r => setCarbonSupported(r.ok)).catch(() => { })
   }, [])
@@ -891,7 +915,7 @@ function Home() {
         <SectionLabel>Inputs</SectionLabel>
         <div style={{ display: 'flex', gap: 16 }}>
           {gridSensor ? (
-            <ConfiguredSlot label="Grid" device={gridSensor} onReconfigure={() => setGridModalOpen(true)} onDelete={handleGridDelete} />
+            <ConfiguredSlot label="Grid" device={gridSensor} subscribed={subscribed(gridSensor)} onReconfigure={() => setGridModalOpen(true)} onDelete={handleGridDelete} />
           ) : (
             <UnconfiguredSlot
               label="Grid"
@@ -900,7 +924,7 @@ function Home() {
             />
           )}
           {solarInverter ? (
-            <ConfiguredSlot label="Solar Inverter" device={solarInverter} onReconfigure={() => setSolarModalOpen(true)} onDelete={handleSolarDelete} />
+            <ConfiguredSlot label="Solar Inverter" device={solarInverter} subscribed={subscribed(solarInverter)} onReconfigure={() => setSolarModalOpen(true)} onDelete={handleSolarDelete} />
           ) : (
             <UnconfiguredSlot
               label="Solar Inverter"
@@ -909,7 +933,7 @@ function Home() {
             />
           )}
           {tariff ? (
-            <ConfiguredSlot label="Tariff" device={tariff} onReconfigure={() => setTariffModalOpen(true)} onDelete={handleTariffDelete} />
+            <ConfiguredSlot label="Tariff" device={tariff} subscribed={subscribed(tariff)} onReconfigure={() => setTariffModalOpen(true)} onDelete={handleTariffDelete} />
           ) : (
             <UnconfiguredSlot
               label="Tariff"
@@ -918,7 +942,7 @@ function Home() {
             />
           )}
           {carbonSupported && (carbon ? (
-            <ConfiguredSlot label="Carbon Intensity" device={carbon} onReconfigure={() => setCarbonModalOpen(true)} onDelete={handleCarbonDelete} />
+            <ConfiguredSlot label="Carbon Intensity" device={carbon} subscribed={subscribed(carbon)} onReconfigure={() => setCarbonModalOpen(true)} onDelete={handleCarbonDelete} />
           ) : (
             <UnconfiguredSlot
               label="Carbon Intensity"
@@ -961,6 +985,7 @@ function Home() {
                 key={name}
                 label={name}
                 device={device}
+                subscribed={subscribed(device)}
                 onReconfigure={() => setApplianceModalSlot(slot)}
                 onDelete={() => handleApplianceDelete(slot)}
               />
