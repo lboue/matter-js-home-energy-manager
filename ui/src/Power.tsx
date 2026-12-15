@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { fmtMoney } from './tariff'
 import { isAbortError, queuedFetch } from './fetchQueue'
@@ -40,7 +40,20 @@ function dayBounds(date: string): { start: number; end: number } {
   return { start, end: now > start && now < fullEnd ? now : fullEnd }
 }
 
+function fmtTooltipW(w: number): string {
+  const abs = Math.abs(w)
+  const sign = w < 0 ? '−' : ''
+  return abs >= 1000 ? `${sign}${(abs / 1000).toFixed(2)} kW` : `${sign}${Math.round(abs)} W`
+}
+
+function fmtClock(t: number): string {
+  const d = new Date(t * 1000)
+  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
+}
+
 function PowerChart({ records, date }: { records: PowerRecord[]; date: string }) {
+  // Cursor time (unix s) while the pointer is over the plot area.
+  const [hoverT, setHoverT] = useState<number | null>(null)
   if (records.length === 0) {
     return <p style={{ color: '#94a3b8', fontSize: 13 }}>No recordings for this day.</p>
   }
@@ -102,8 +115,39 @@ function PowerChart({ records, date }: { records: PowerRecord[]; date: string })
     xTicks.push({ x: xPos(t), label })
   }
 
+  // Map the pointer to a time in the window; outside the plot area, no tooltip.
+  const onMove = (e: MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = ((e.clientX - rect.left) / rect.width) * SVG_W
+    if (x < PAD.left || x > PAD.left + PLOT_W) { setHoverT(null); return }
+    setHoverT(minT + ((x - PAD.left) / PLOT_W) * spanT)
+  }
+
+  // Nearest record to the cursor (records are sorted by minute). Farther away
+  // than the logging cadence means the cursor is over a no-data span.
+  let tip: { x: number; y: number | null; lines: string[] } | null = null
+  if (hoverT !== null) {
+    let lo = 0, hi = records.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (records[mid].minute < hoverT) lo = mid + 1
+      else hi = mid
+    }
+    const near = lo > 0 && hoverT - records[lo - 1].minute < records[lo].minute - hoverT ? records[lo - 1] : records[lo]
+    if (Math.abs(near.minute - hoverT) <= GAP_THRESHOLD_S)
+      tip = { x: xPos(near.minute), y: yPos(near.power_w), lines: [fmtClock(near.minute), fmtTooltipW(near.power_w)] }
+    else
+      tip = { x: xPos(hoverT), y: null, lines: [fmtClock(hoverT), 'No data'] }
+  }
+
+  const TIP_W = 76
+  const TIP_H = 36
+  const tipX = tip ? (tip.x + 10 + TIP_W > PAD.left + PLOT_W ? tip.x - 10 - TIP_W : tip.x + 10) : 0
+  const tipY = tip ? Math.min(Math.max(PAD.top, (tip.y ?? PAD.top + PLOT_H / 2) - TIP_H - 8), PAD.top + PLOT_H - TIP_H) : 0
+
   return (
-    <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+    <svg viewBox={`0 0 ${SVG_W} ${SVG_H}`} style={{ width: '100%', height: 'auto', display: 'block' }}
+      onMouseMove={onMove} onMouseLeave={() => setHoverT(null)}>
       {/* Horizontal grid lines */}
       {yTicks.map(t => (
         <line key={t.label} x1={PAD.left} y1={t.y} x2={PAD.left + PLOT_W} y2={t.y}
@@ -149,6 +193,17 @@ function PowerChart({ records, date }: { records: PowerRecord[]; date: string })
         <text key={t.label} x={t.x} y={SVG_H - 6}
           textAnchor="middle" fontSize={10} fill="#94a3b8">{t.label}</text>
       ))}
+
+      {/* Hover crosshair and tooltip */}
+      {tip && (
+        <g pointerEvents="none">
+          <line x1={tip.x} y1={PAD.top} x2={tip.x} y2={PAD.top + PLOT_H} stroke="#64748b" strokeWidth={1} strokeDasharray="3 3" />
+          {tip.y !== null && <circle cx={tip.x} cy={tip.y} r={3.5} fill="#3b82f6" stroke="#fff" strokeWidth={1.5} />}
+          <rect x={tipX} y={tipY} width={TIP_W} height={TIP_H} rx={4} fill="#1e293b" opacity={0.92} />
+          <text x={tipX + 8} y={tipY + 14} fontSize={10} fill="#cbd5e1">{tip.lines[0]}</text>
+          <text x={tipX + 8} y={tipY + 28} fontSize={12} fontWeight={600} fill={tip.y === null ? '#fca5a5' : '#fff'}>{tip.lines[1]}</text>
+        </g>
+      )}
     </svg>
   )
 }
