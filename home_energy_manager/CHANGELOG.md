@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.6
+
+- On the Power page, moving the cursor over a power chart now shows a tooltip with the time and power at that minute, or **No data** where nothing was recorded.
+
 ## 0.2.5
 
 - On the Home page, a device whose Matter subscription has failed is now shown in red with a **Not subscribed** badge, instead of green like a working device. The page checks again every 15 seconds, so the card turns green once the subscription is back.
