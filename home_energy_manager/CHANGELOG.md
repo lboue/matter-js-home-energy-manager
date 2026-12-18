@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.9
+
+- New diagnostic route to see what a device reports for one endpoint: `GET /api/devices/<nodeId>/endpoints/<endpoint>/state` lists its clusters, and `?behavior=energyEvse` shows the Energy EVSE cluster's state with a `soc` summary, to check whether an EV charger can report the car's state of charge (the **SoCReporting** feature and the **StateOfCharge** value).
+
 ## 0.2.8
 
 - A new **EV Charger** slot under **Inputs** on the Home page. Pick the Electrical Sensor of your EVSE; only sensors that belong to an EV charger are listed. When it charges the car it counts as a load (with its solar/grid share and cost) but is never scheduled. A bidirectional (V2G) charger that feeds the house is counted as a supply that is neither solar nor grid, and costs nothing because its charge was already costed.
