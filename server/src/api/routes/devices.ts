@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Hems } from '../../hems.js'
 import { DT_ELECTRICAL_SENSOR, DT_SOLAR_POWER, ancestorOfType } from '../../domain/deviceRegistry.js'
 import { CommissionError } from '../../matter/controller.js'
+import { EVSE_CLUSTER, EVSE_SOC } from '../../domain/valueCache.js'
 import { sendError } from '../http.js'
 import { body, parseNodeId, q } from '../params.js'
 import { log } from '../../util/log.js'
@@ -124,6 +125,38 @@ export function registerDeviceRoutes(app: FastifyInstance, hems: Hems): void {
     if (typeof b.included !== 'boolean') return sendError(reply, 400, 'Missing included')
     if (!(await devices.setEndpointIncluded(nodeId, ep, b.included))) return sendError(reply, 404, 'Not found')
     return {}
+  })
+
+  /**
+   * Diagnostics: GET /api/devices/:nodeId/endpoints/:ep/state lists the
+   * endpoint's behaviors (clusters, matter.js names); ?behavior=energyEvse returns
+   * that cluster's state as the subscription holds it. For energyEvse, `soc`
+   * sums up whether the car's state of charge can be read.
+   */
+  app.get<{ Params: { nodeId: string; ep: string } }>('/api/devices/:nodeId/endpoints/:ep/state', async (req, reply) => {
+    const nodeId = parseNodeId(req.params.nodeId)
+    const ep = parseNodeId(req.params.ep)
+    if (nodeId === undefined || ep === undefined) return sendError(reply, 400, 'Invalid URI')
+    if (!hems.matter.started) return sendError(reply, 503, 'Matter controller is not running')
+    const behavior = q(req).behavior
+    if (behavior !== undefined && !/^[A-Za-z][A-Za-z0-9]*$/.test(behavior)) return sendError(reply, 400, 'Invalid behavior')
+    const r = hems.matter.endpointState(nodeId, ep, behavior)
+    if (!r) return sendError(reply, 404, 'Endpoint not found')
+    if (!('state' in r) || behavior !== 'energyEvse') return { nodeId, endpointId: ep, ...r }
+    const s = r.state
+    const features = (s?.featureMap ?? {}) as Record<string, unknown>
+    return {
+      nodeId,
+      endpointId: ep,
+      soc: {
+        clusterPresent: s !== null,
+        socReportingFeature: features.soCReporting === true,
+        stateOfCharge: s?.stateOfCharge ?? null,
+        batteryCapacity: s?.batteryCapacity ?? null,
+        mirrored: hems.values.get(nodeId, ep, EVSE_CLUSTER, EVSE_SOC)?.value ?? null,
+      },
+      ...r,
+    }
   })
 
   app.post<{ Params: { nodeId: string } }>('/api/devices/:nodeId/interrogate', async (req, reply) => {

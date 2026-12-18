@@ -90,6 +90,20 @@ const PRICE_ATTRS = ['currency', 'tariffUnit', 'currentPrice', 'priceForecast']
 const toNum = (v: unknown): number | undefined =>
   typeof v === 'number' ? v : typeof v === 'bigint' ? Number(v) : undefined
 
+/** A Matter value as plain JSON: bigints become numbers (or strings past 2^53), bytes become hex. */
+function toJsonValue(v: unknown, depth = 0): unknown {
+  if (depth > 8) return null
+  if (typeof v === 'bigint') return Number.isSafeInteger(Number(v)) ? Number(v) : v.toString()
+  if (v instanceof Uint8Array) return Buffer.from(v).toString('hex')
+  if (Array.isArray(v)) return v.map(x => toJsonValue(x, depth + 1))
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v)) if (typeof x !== 'function') out[k] = toJsonValue(x, depth + 1)
+    return out
+  }
+  return v
+}
+
 /** One Descriptor TagList entry (SemanticTagStruct), or nothing if it is malformed. */
 function toSemanticTag(raw: unknown): SemanticTag[] {
   const t = (raw ?? {}) as Record<string, unknown>
@@ -324,6 +338,22 @@ export class MatterController {
   }
 
   /** All endpoints of a peer (the root node itself is endpoint 0). */
+  /**
+   * Diagnostics: what matter.js holds for one endpoint of a peer, kept current
+   * by the subscription. Without a behavior, the behaviors (clusters) the
+   * endpoint has; with one, its attribute state (featureMap included), as JSON.
+   * Undefined when the node or endpoint is unknown.
+   */
+  endpointState(nodeId: number, endpointId: number, behaviorId?: string): { behaviors: string[] } | { state: Record<string, unknown> | null } | undefined {
+    const peer = this.peer(nodeId)
+    if (!peer) return undefined
+    const endpoint = this.endpointsOf(peer).find(e => e.maybeNumber === endpointId)
+    if (!endpoint) return undefined
+    if (behaviorId === undefined) return { behaviors: Object.keys(endpoint.behaviors.supported).sort() }
+    const state = endpoint.maybeStateOf(behaviorId) as Record<string, unknown> | undefined
+    return { state: state ? (toJsonValue({ ...state }) as Record<string, unknown>) : null }
+  }
+
   private endpointsOf(peer: ClientNode): Endpoint[] {
     const out = new Map<number, Endpoint>()
     const visit = (e: Endpoint) => {

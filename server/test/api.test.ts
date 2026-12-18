@@ -155,6 +155,13 @@ describe('REST API', () => {
     expect((await app.inject({ method: 'GET', url: '/api/devices/endpoints?deviceTypeId=0x0510&within=x' })).statusCode).toBe(400)
   })
 
+  it('answers the endpoint state diagnostic only with Matter running', async () => {
+    const { app } = await server()
+    expect((await app.inject({ method: 'GET', url: '/api/devices/x/endpoints/419/state' })).statusCode).toBe(400)
+    const r = await app.inject({ method: 'GET', url: '/api/devices/12/endpoints/419/state?behavior=energyEvse' })
+    expect(r.statusCode).toBe(503)
+  })
+
   it('exposes the companion info endpoint', async () => {
     const { app } = await server()
     const r = await app.inject({ method: 'GET', url: '/api/companion/info' })
