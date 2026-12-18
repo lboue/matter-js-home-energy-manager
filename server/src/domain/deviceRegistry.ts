@@ -29,6 +29,8 @@ export class DeviceRegistry {
   async load(): Promise<void> {
     const data = await this.store.getDevices()
     this.#devices = data?.devices ?? []
+    // Re-derive parents so records saved by an older resolver are corrected.
+    for (const d of this.#devices) resolveParents(d.endpoints)
     this.#nextNodeId = data?.nextNodeId ?? 1
   }
 
@@ -192,21 +194,22 @@ export function resolveParents(endpoints: DeviceEndpoint[]): void {
   for (const ep of endpoints) {
     for (const p of ep.parts) claimants.set(p, [...(claimants.get(p) ?? []), ep.endpointId])
   }
+  // Depth is the longest claim chain above an endpoint. A breadth-first walk
+  // from endpoint 0 would not do: the root's PartsList (and an aggregator's)
+  // lists every descendant, so everything would sit at depth 1, and a bridged
+  // EVSE's Electrical Sensor would tie its EVSE with the aggregator.
   const depth = new Map<number, number>()
-  if (endpoints.some(e => e.endpointId === 0)) {
-    depth.set(0, 0)
-    const q = [0]
-    while (q.length) {
-      const cur = q.shift()!
-      const ep = endpoints.find(e => e.endpointId === cur)
-      if (!ep) continue
-      for (const p of ep.parts) {
-        if (!depth.has(p)) {
-          depth.set(p, depth.get(cur)! + 1)
-          q.push(p)
-        }
-      }
-    }
+  const visiting = new Set<number>()
+  const depthOf = (id: number): number => {
+    const known = depth.get(id)
+    if (known !== undefined) return known
+    if (visiting.has(id)) return 0 // a malformed, cyclic PartsList
+    visiting.add(id)
+    let d = 0
+    for (const c of claimants.get(id) ?? []) d = Math.max(d, depthOf(c) + 1)
+    visiting.delete(id)
+    depth.set(id, d)
+    return d
   }
   for (const ep of endpoints) {
     const cl = claimants.get(ep.endpointId)
@@ -217,7 +220,7 @@ export function resolveParents(endpoints: DeviceEndpoint[]): void {
     let best: number | undefined
     let bestDepth = -1
     for (const c of cl) {
-      const d = depth.get(c) ?? 0
+      const d = depthOf(c)
       if (d > bestDepth) {
         bestDepth = d
         best = c
