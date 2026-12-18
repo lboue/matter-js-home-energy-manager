@@ -100,7 +100,7 @@ function ConfirmRemoveModal({ label, deviceName, onConfirm, onCancel }: { label:
 
 // subscribed is the Matter subscription state of the slot's node (from
 // /api/devices); undefined until it has been read.
-function ConfiguredSlot({ label, device, subscribed, onReconfigure, onDelete }: { label: string; device: SimpleDevice; subscribed?: boolean; onReconfigure: () => void; onDelete: () => void }) {
+function ConfiguredSlot({ label, device, subscribed, detail, onReconfigure, onDelete }: { label: string; device: SimpleDevice; subscribed?: boolean; detail?: string; onReconfigure: () => void; onDelete: () => void }) {
   const failed = subscribed === false
   const [hovered, setHovered] = useState(false)
   const [trashHovered, setTrashHovered] = useState(false)
@@ -159,6 +159,7 @@ function ConfiguredSlot({ label, device, subscribed, onReconfigure, onDelete }: 
           {deviceTypeName(device.linkedDevice.deviceType)}: {device.linkedDevice.label}
         </div>
       )}
+      {detail && <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b' }}>{detail}</div>}
       {failed && (
         <div style={{ padding: '1px 8px', borderRadius: 999, fontSize: 10, fontWeight: 600, background: '#fee2e2', color: '#b91c1c' }}>
           Not subscribed
@@ -187,11 +188,13 @@ type EndpointModalProps = {
 
 // Picks one endpoint of a given device type and assigns it to a topology role
 // via the matching /api/topology/<role> route.
-function EndpointSelectModal({ title, description, emptyText, deviceTypeId, saveUrl, initialSelected, onSave, onClose }: EndpointModalProps & {
+function EndpointSelectModal({ title, description, emptyText, deviceTypeId, within, saveUrl, initialSelected, onSave, onClose }: EndpointModalProps & {
   title: string
   description: string
   emptyText: string
   deviceTypeId: string
+  // Only endpoints that are, or sit under, an endpoint of this device type.
+  within?: string
   saveUrl: string
 }) {
   type EndpointEntry = { nodeId: number; endpointId: number; label: string; deviceName: string }
@@ -203,7 +206,7 @@ function EndpointSelectModal({ title, description, emptyText, deviceTypeId, save
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch(`/api/devices/endpoints?deviceTypeId=${deviceTypeId}`)
+    fetch(`/api/devices/endpoints?deviceTypeId=${deviceTypeId}${within ? `&within=${within}` : ''}`)
       .then(r => r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`))
       .then((data: { endpoints: EndpointEntry[] }) => {
         let entries = data.endpoints
@@ -225,7 +228,7 @@ function EndpointSelectModal({ title, description, emptyText, deviceTypeId, save
         setError(e instanceof Error ? e.message : String(e))
         setLoading(false)
       })
-  }, [deviceTypeId]) // eslint-disable-line react-hooks/exhaustive-deps -- initialSelected only seeds the list on open
+  }, [deviceTypeId, within]) // eslint-disable-line react-hooks/exhaustive-deps -- initialSelected only seeds the list on open
 
   function handleSave() {
     if (!selected) return
@@ -319,6 +322,20 @@ function GridConditionsModal(props: EndpointModalProps) {
       emptyText="No Electrical Energy Tariff or Device Energy Management devices found."
       deviceTypeId="0x0513,0x050D"
       saveUrl="/api/topology/grid-conditions" />
+  )
+}
+
+// The EV charger: the Electrical Sensor of an EVSE (0x050C). With V2G it can
+// feed the house as well as charge the car.
+function EvseModal(props: EndpointModalProps) {
+  return (
+    <EndpointSelectModal {...props}
+      title="Select EV Charger"
+      description="Choose the Electrical Sensor of your EV charger (EVSE). A bidirectional (V2G) charger can also supply the house."
+      emptyText="No EV charger with power measurement found."
+      deviceTypeId="0x0510"
+      within="0x050C"
+      saveUrl="/api/topology/evse" />
   )
 }
 
@@ -714,6 +731,12 @@ function Home() {
   const [carbon, setCarbon] = useState<SimpleDevice | null>(null)
   // Carbon intensity is served by this server only, not by the firmware.
   const [carbonSupported, setCarbonSupported] = useState(false)
+  const [evseModalOpen, setEvseModalOpen] = useState(false)
+  const [evse, setEvse] = useState<SimpleDevice | null>(null)
+  // So is the EV charger.
+  const [evseSupported, setEvseSupported] = useState(false)
+  // The car's state of charge, when the charger reads it from the vehicle.
+  const [carSoc, setCarSoc] = useState<number | null>(null)
   const [appliances, setAppliances] = useState<(ApplianceSlot | null)[]>(() => APPLIANCE_SLOTS.map(() => null))
   const [edges, setEdges] = useState<SavedEdge[]>([])
   const [applianceModalSlot, setApplianceModalSlot] = useState<number | null>(null)
@@ -741,6 +764,10 @@ function Home() {
         const gc = data.nodes.find(n => n.id === 'grid_conditions')
         if (gc?.settings?.nodeId !== undefined && gc.settings.endpointId !== undefined && gc.settings.label) {
           setCarbon({ nodeId: gc.settings.nodeId as number, endpointId: gc.settings.endpointId as number, label: gc.settings.label as string, hasElectricalSensor: false, hasSolarPower: false })
+        }
+        const ev = data.nodes.find(n => n.id === 'evse')
+        if (ev?.settings?.nodeId !== undefined && ev.settings.endpointId !== undefined && ev.settings.label) {
+          setEvse({ nodeId: ev.settings.nodeId as number, endpointId: ev.settings.endpointId as number, label: ev.settings.label as string, hasElectricalSensor: true, hasSolarPower: false })
         }
         const cu = data.nodes.find(n => n.id === 'consumer_unit')
         if (cu?.x !== undefined && cu.y !== undefined) {
@@ -771,6 +798,16 @@ function Home() {
   const subscribed = (d: SimpleDevice) => subscribedNodes ? subscribedNodes.has(d.nodeId) : undefined
   useEffect(() => {
     fetch('/api/carbon').then(r => setCarbonSupported(r.ok)).catch(() => { })
+    const loadEvse = () => fetch('/api/topology/evse')
+      .then(r => {
+        setEvseSupported(r.ok)
+        return r.ok ? r.json() as Promise<{ soc_pct?: number }> : null
+      })
+      .then(d => setCarSoc(d?.soc_pct ?? null))
+      .catch(() => { })
+    loadEvse()
+    const evseTimer = setInterval(loadEvse, 60_000)
+    return () => clearInterval(evseTimer)
   }, [])
 
   function handleGridSave(device: SimpleDevice) {
@@ -846,6 +883,19 @@ function Home() {
       .catch(() => { })
   }
 
+  function handleEvseSave(device: SimpleDevice) {
+    setEvse(device)
+    setEvseModalOpen(false)
+    refreshSetup()
+  }
+
+  function handleEvseDelete() {
+    fetch('/api/edges/consumer_unit-evse-evse-power-in', { method: 'DELETE' })
+      .then(() => fetch('/api/nodes/evse', { method: 'DELETE' }))
+      .then(() => { setEvse(null); refreshSetup() })
+      .catch(() => { })
+  }
+
   function handleSolarDelete() {
     fetch('/api/edges/solar_inverter-power-out-consumer_unit-solar_input', { method: 'DELETE' })
       .then(() => fetch('/api/nodes/solar_inverter', { method: 'DELETE' }))
@@ -881,6 +931,13 @@ function Home() {
           initialSelected={carbon}
           onSave={handleCarbonSave}
           onClose={() => setCarbonModalOpen(false)}
+        />
+      )}
+      {evseModalOpen && (
+        <EvseModal
+          initialSelected={evse}
+          onSave={handleEvseSave}
+          onClose={() => setEvseModalOpen(false)}
         />
       )}
       {applianceModalSlot !== null && (() => {
@@ -948,6 +1005,15 @@ function Home() {
               label="Carbon Intensity"
               description="Device publishing grid carbon intensity"
               onConfigure={() => setCarbonModalOpen(true)}
+            />
+          ))}
+          {evseSupported && (evse ? (
+            <ConfiguredSlot label="EV Charger" device={evse} subscribed={subscribed(evse)} detail={carSoc !== null ? `Car ${carSoc}%` : undefined} onReconfigure={() => setEvseModalOpen(true)} onDelete={handleEvseDelete} />
+          ) : (
+            <UnconfiguredSlot
+              label="EV Charger"
+              description="EVSE charging the car, or supplying the house over V2G"
+              onConfigure={() => setEvseModalOpen(true)}
             />
           ))}
         </div>

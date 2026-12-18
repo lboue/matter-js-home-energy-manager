@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.8
+
+- A new **EV Charger** slot under **Inputs** on the Home page. Pick the Electrical Sensor of your EVSE; only sensors that belong to an EV charger are listed. When it charges the car it counts as a load (with its solar/grid share and cost) but is never scheduled. A bidirectional (V2G) charger that feeds the house is counted as a supply that is neither solar nor grid, and costs nothing because its charge was already costed.
+- The car's **state of charge** is read from the charger (Energy EVSE cluster), when the charger can read it from the vehicle. It shows on the EV Charger slot ("Car 78%") and on the Topology page, and is logged every minute. If you added the charger before this version, save the slot again so the app finds where the charger reports it.
+- Endpoints of bridged devices (Matterbridge, for example) are now named after their bridged device instead of the bridge's aggregator, so an EVSE's sensor shows as **Evse** rather than **Matterbridge Aggregator**.
+- Device types EVSE and Device Energy Management now show by name on the Devices page.
+
 ## 0.2.7
 
 - On the Devices page, each endpoint now shows its Matter **TagList** (the Descriptor's semantic tags), for example **Electrical Measurement: AC** or **Number: Two**. Hover over a tag to see its raw ids. Press **Interview** on a device paired before this version to read its tags.

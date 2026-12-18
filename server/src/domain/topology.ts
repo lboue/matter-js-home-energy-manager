@@ -15,8 +15,14 @@ import { isSafeToken } from '../util/time.js'
 export const CONSUMER_UNIT_ID = 'consumer_unit'
 export const GRID_NODE_ID = 'grid_meter'
 export const GRID_CONDITIONS_HANDLE = 'grid_conditions'
+/**
+ * The consumer unit's EV charger handle (and the node the Home page places on
+ * it). An EVSE is AC-coupled and may be bidirectional (V2G): + charging the car,
+ * - feeding the house. Not the `battery` role, which sits behind the inverter.
+ */
+export const EVSE_HANDLE = 'evse'
 
-export type StreamRole = 'grid' | 'solar' | 'load' | 'battery'
+export type StreamRole = 'grid' | 'solar' | 'load' | 'battery' | 'evse'
 
 /** A metered topology node that the power logger records. */
 export interface StreamInfo {
@@ -25,6 +31,8 @@ export interface StreamInfo {
   endpointId: number
   role: StreamRole
   isGrid: boolean
+  /** Where the state of charge is read, if not `endpointId`: an EV charger's EVSE endpoint. */
+  socEndpointId?: number
 }
 
 export interface ApplianceInfo {
@@ -94,8 +102,10 @@ export class Topology extends EventEmitter {
         const nid = n.settings.nodeId
         const eid = n.settings.endpointId
         if (withValues && typeof nid === 'number' && typeof eid === 'number') {
+          // An EV charger's state of charge comes from its EVSE endpoint.
+          const socEp = n.settings.evseEndpointId
           const vals = snap
-            .filter(v => v.valid && v.nodeId === nid && v.endpointId === eid)
+            .filter(v => v.valid && v.nodeId === nid && (v.endpointId === eid || v.endpointId === socEp))
             .map(v => ({ clusterId: v.clusterId, attributeId: v.attributeId, value: v.value }))
           if (vals.length) out.values = vals
         }
@@ -215,7 +225,7 @@ export class Topology extends EventEmitter {
       } else continue
       if (cuHandle === 'tariff' || cuHandle === GRID_CONDITIONS_HANDLE) continue // tariff and carbon sources meter nothing
       const isGrid = other === GRID_NODE_ID || cuHandle === 'grid'
-      const role: StreamRole = isGrid ? 'grid' : cuHandle?.startsWith('solar') ? 'solar' : 'load'
+      const role: StreamRole = isGrid ? 'grid' : cuHandle?.startsWith('solar') ? 'solar' : cuHandle === EVSE_HANDLE ? 'evse' : 'load'
       if (!seen(other)) connected.push([other, role])
     }
 
@@ -226,7 +236,10 @@ export class Topology extends EventEmitter {
       const nid = n?.settings.nodeId
       const eid = n?.settings.endpointId
       if (typeof nid === 'number' && typeof eid === 'number') {
-        out.push({ graphId: gid, nodeId: nid, endpointId: eid, role, isGrid: role === 'grid' })
+        const info: StreamInfo = { graphId: gid, nodeId: nid, endpointId: eid, role, isGrid: role === 'grid' }
+        const socEp = n?.settings.evseEndpointId
+        if (role === 'evse' && typeof socEp === 'number') info.socEndpointId = socEp
+        out.push(info)
       }
     }
     return out
@@ -243,7 +256,7 @@ export class Topology extends EventEmitter {
 
   /**
    * Appliances: the non-board end of any edge touching a distribution board,
-   * except the grid meter and grid/solar/battery/tariff handles (port of
+   * except the grid meter and grid/solar/battery/tariff/evse handles (port of
    * enumerate_appliances). Max 32, first-seen order.
    */
   appliances(): ApplianceInfo[] {
@@ -264,6 +277,7 @@ export class Topology extends EventEmitter {
       if (other === GRID_NODE_ID) continue
       if (handle && (handle.startsWith('grid') || handle.startsWith('solar') || handle.startsWith('battery'))) continue
       if (handle === 'tariff' || handle === GRID_CONDITIONS_HANDLE) continue // tariff and carbon sources meter nothing
+      if (handle === EVSE_HANDLE) continue // the EV charger is not a schedulable appliance
       if (!isSafeToken(other)) continue
       if (out.some(a => a.graphId === other)) continue
       if (out.length >= 32) break
