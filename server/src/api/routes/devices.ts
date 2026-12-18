@@ -2,9 +2,8 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Hems } from '../../hems.js'
-import { DT_ELECTRICAL_SENSOR, DT_SOLAR_POWER } from '../../domain/deviceRegistry.js'
+import { DT_ELECTRICAL_SENSOR, DT_SOLAR_POWER, ancestorOfType } from '../../domain/deviceRegistry.js'
 import { CommissionError } from '../../matter/controller.js'
-import type { DeviceEndpoint } from '../../storage/types.js'
 import { sendError } from '../http.js'
 import { body, parseNodeId, q } from '../params.js'
 import { log } from '../../util/log.js'
@@ -13,18 +12,6 @@ import { log } from '../../util/log.js'
 export async function removeDevice(hems: Hems, nodeId: number): Promise<void> {
   if (hems.matter.started) await hems.matter.remove(nodeId)
   await hems.devices.remove(nodeId)
-}
-
-/** Whether the endpoint, or one of its parents, carries the device type. */
-function hasAncestorOfType(endpoints: readonly DeviceEndpoint[], ep: DeviceEndpoint, deviceType: number): boolean {
-  const seen = new Set<number>()
-  for (let cur: DeviceEndpoint | undefined = ep; cur && !seen.has(cur.endpointId); ) {
-    if (cur.deviceTypes.includes(deviceType)) return true
-    seen.add(cur.endpointId)
-    const parent: number | undefined = cur.parentEndpointId
-    cur = parent === undefined ? undefined : endpoints.find(e => e.endpointId === parent)
-  }
-  return false
 }
 
 export function commissionErrorReply(reply: FastifyReply, e: unknown): FastifyReply {
@@ -96,7 +83,7 @@ export function registerDeviceRoutes(app: FastifyInstance, hems: Hems): void {
         const matched = filters.find(f => ep.deviceTypes.includes(f))
         if (matched === undefined) continue
         if (used.some(u => u.nodeId === d.nodeId && u.endpointId === ep.endpointId)) continue
-        if (within !== undefined && !hasAncestorOfType(d.endpoints, ep, within)) continue
+        if (within !== undefined && !ancestorOfType(d.endpoints, ep.endpointId, within)) continue
         let label = ep.label || undefined
         let parent = ep.parentEndpointId
         const seen = new Set<number>()
