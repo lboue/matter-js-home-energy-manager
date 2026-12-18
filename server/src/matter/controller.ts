@@ -47,6 +47,8 @@ export interface MatterConfig {
   /** Directory for the fabric, credentials and peer cache. */
   storagePath: string
   fabricLabel: string
+  /** Presented name, used as Basic Information NodeLabel when set (else fabricLabel). */
+  nodeLabel?: string
   fabricId: number
   /** UDP port for Matter operational traffic. */
   port: number
@@ -122,6 +124,11 @@ export class MatterController {
     return this.#server !== undefined
   }
 
+  /** Basic Information NodeLabel: the presented name if set, else the fabric label (max 32 chars). */
+  #nodeLabel(): string {
+    return (this.config.nodeLabel?.trim() || this.config.fabricLabel).slice(0, 32)
+  }
+
   /** Create (but do not start) the controller node over the configured storage. */
   async #createNode(controllerExtra: Record<string, unknown> = {}): Promise<ServerNode> {
     const environment = Environment.default
@@ -129,7 +136,7 @@ export class MatterController {
     // matter.js logs at debug by default; MATTER_LOG_LEVEL=debug|info|notice|warn|error overrides.
     environment.vars.set('log.level', process.env.MATTER_LOG_LEVEL ?? 'notice')
 
-    return (await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast.with(ControllerBehavior), {
+    const node = (await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast.with(ControllerBehavior), {
       environment,
       id: 'hems-controller',
       network: { port: this.config.port },
@@ -137,10 +144,13 @@ export class MatterController {
       basicInformation: {
         vendorName: 'Home Energy Manager',
         productName: 'HEMS Controller',
-        nodeLabel: this.config.fabricLabel.slice(0, 32),
+        nodeLabel: this.#nodeLabel(),
       },
       controller: { adminFabricLabel: this.config.fabricLabel, nodeIdAssignment: 'sequential', ...controllerExtra },
     } as never)) as ServerNode
+    // Stored state wins over creation options; re-apply so a renamed HEM shows its new name.
+    await node.set({ basicInformation: { nodeLabel: this.#nodeLabel() } } as never)
+    return node
 
   }
 
