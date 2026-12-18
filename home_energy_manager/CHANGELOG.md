@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- On the Devices page, each endpoint now shows its Matter **TagList** (the Descriptor's semantic tags), for example **Electrical Measurement: AC** or **Number: Two**. Hover over a tag to see its raw ids. Press **Interview** on a device paired before this version to read its tags.
+
 ## 0.2.6
 
 - On the Power page, moving the cursor over a power chart now shows a tooltip with the time and power at that minute, or **No data** where nothing was recorded.
