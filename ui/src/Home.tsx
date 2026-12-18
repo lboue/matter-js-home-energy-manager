@@ -100,7 +100,7 @@ function ConfirmRemoveModal({ label, deviceName, onConfirm, onCancel }: { label:
 
 // subscribed is the Matter subscription state of the slot's node (from
 // /api/devices); undefined until it has been read.
-function ConfiguredSlot({ label, device, subscribed, onReconfigure, onDelete }: { label: string; device: SimpleDevice; subscribed?: boolean; onReconfigure: () => void; onDelete: () => void }) {
+function ConfiguredSlot({ label, device, subscribed, detail, onReconfigure, onDelete }: { label: string; device: SimpleDevice; subscribed?: boolean; detail?: string; onReconfigure: () => void; onDelete: () => void }) {
   const failed = subscribed === false
   const [hovered, setHovered] = useState(false)
   const [trashHovered, setTrashHovered] = useState(false)
@@ -159,6 +159,7 @@ function ConfiguredSlot({ label, device, subscribed, onReconfigure, onDelete }: 
           {deviceTypeName(device.linkedDevice.deviceType)}: {device.linkedDevice.label}
         </div>
       )}
+      {detail && <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b' }}>{detail}</div>}
       {failed && (
         <div style={{ padding: '1px 8px', borderRadius: 999, fontSize: 10, fontWeight: 600, background: '#fee2e2', color: '#b91c1c' }}>
           Not subscribed
@@ -717,6 +718,8 @@ function Home() {
   const [evse, setEvse] = useState<SimpleDevice | null>(null)
   // The EV charger is served by this server only, not by the firmware.
   const [evseSupported, setEvseSupported] = useState(false)
+  // The car's state of charge, when the charger reads it from the vehicle.
+  const [carSoc, setCarSoc] = useState<number | null>(null)
   const [appliances, setAppliances] = useState<(ApplianceSlot | null)[]>(() => APPLIANCE_SLOTS.map(() => null))
   const [edges, setEdges] = useState<SavedEdge[]>([])
   const [applianceModalSlot, setApplianceModalSlot] = useState<number | null>(null)
@@ -773,7 +776,16 @@ function Home() {
   }, [])
   const subscribed = (d: SimpleDevice) => subscribedNodes ? subscribedNodes.has(d.nodeId) : undefined
   useEffect(() => {
-    fetch('/api/topology/evse').then(r => setEvseSupported(r.ok)).catch(() => { })
+    const loadEvse = () => fetch('/api/topology/evse')
+      .then(r => {
+        setEvseSupported(r.ok)
+        return r.ok ? r.json() as Promise<{ soc_pct?: number }> : null
+      })
+      .then(d => setCarSoc(d?.soc_pct ?? null))
+      .catch(() => { })
+    loadEvse()
+    const evseTimer = setInterval(loadEvse, 60_000)
+    return () => clearInterval(evseTimer)
   }, [])
 
   function handleGridSave(device: SimpleDevice) {
@@ -945,7 +957,7 @@ function Home() {
             />
           )}
           {evseSupported && (evse ? (
-            <ConfiguredSlot label="EV Charger" device={evse} subscribed={subscribed(evse)} onReconfigure={() => setEvseModalOpen(true)} onDelete={handleEvseDelete} />
+            <ConfiguredSlot label="EV Charger" device={evse} subscribed={subscribed(evse)} detail={carSoc !== null ? `Car ${carSoc}%` : undefined} onReconfigure={() => setEvseModalOpen(true)} onDelete={handleEvseDelete} />
           ) : (
             <UnconfiguredSlot
               label="EV Charger"
