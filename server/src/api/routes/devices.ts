@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Hems } from '../../hems.js'
 import { DT_ELECTRICAL_SENSOR, DT_SOLAR_POWER } from '../../domain/deviceRegistry.js'
 import { CommissionError } from '../../matter/controller.js'
+import type { DeviceEndpoint } from '../../storage/types.js'
 import { sendError } from '../http.js'
 import { body, parseNodeId, q } from '../params.js'
 import { log } from '../../util/log.js'
@@ -12,6 +13,18 @@ import { log } from '../../util/log.js'
 export async function removeDevice(hems: Hems, nodeId: number): Promise<void> {
   if (hems.matter.started) await hems.matter.remove(nodeId)
   await hems.devices.remove(nodeId)
+}
+
+/** Whether the endpoint, or one of its parents, carries the device type. */
+function hasAncestorOfType(endpoints: readonly DeviceEndpoint[], ep: DeviceEndpoint, deviceType: number): boolean {
+  const seen = new Set<number>()
+  for (let cur: DeviceEndpoint | undefined = ep; cur && !seen.has(cur.endpointId); ) {
+    if (cur.deviceTypes.includes(deviceType)) return true
+    seen.add(cur.endpointId)
+    const parent: number | undefined = cur.parentEndpointId
+    cur = parent === undefined ? undefined : endpoints.find(e => e.endpointId === parent)
+  }
+  return false
 }
 
 export function commissionErrorReply(reply: FastifyReply, e: unknown): FastifyReply {
@@ -56,19 +69,25 @@ export function registerDeviceRoutes(app: FastifyInstance, hems: Hems): void {
    * decimal or 0x hex, up to 4) not yet claimed by a graph node; label inherited
    * from the nearest labelled ancestor. With role=device, the claims are
    * appliances' linked devices (settings.device) instead of meters, so one
-   * endpoint can be an appliance's meter and its device.
+   * endpoint can be an appliance's meter and its device. With ?within= (one
+   * device type), only endpoints that are, or sit under, an endpoint of that
+   * type: an EVSE's Electrical Sensor.
    */
   app.get('/api/devices/endpoints', async (req, reply) => {
     const raw = q(req).deviceTypeId
+    const parseType = (t: string) =>
+      /^0x[0-9a-f]+$/i.test(t) ? Number.parseInt(t, 16) : /^\d+$/.test(t) ? Number.parseInt(t, 10) : Number.NaN
     const filters: number[] = []
     for (const part of (raw ?? '').split(',')) {
       if (filters.length >= 4) break
-      const t = part.trim()
-      const n = /^0x[0-9a-f]+$/i.test(t) ? Number.parseInt(t, 16) : /^\d+$/.test(t) ? Number.parseInt(t, 10) : Number.NaN
+      const n = parseType(part.trim())
       if (Number.isNaN(n)) break
       filters.push(n)
     }
     if (!filters.length) return sendError(reply, 400, 'Missing deviceTypeId')
+    const withinRaw = q(req).within
+    const within = withinRaw === undefined ? undefined : parseType(withinRaw.trim())
+    if (within !== undefined && Number.isNaN(within)) return sendError(reply, 400, 'Invalid within')
     const used = hems.topology.usedEndpoints(q(req).role === 'device' ? 'device' : 'meter')
     const endpoints = []
     for (const d of devices.devices) {
@@ -77,6 +96,7 @@ export function registerDeviceRoutes(app: FastifyInstance, hems: Hems): void {
         const matched = filters.find(f => ep.deviceTypes.includes(f))
         if (matched === undefined) continue
         if (used.some(u => u.nodeId === d.nodeId && u.endpointId === ep.endpointId)) continue
+        if (within !== undefined && !hasAncestorOfType(d.endpoints, ep, within)) continue
         let label = ep.label || undefined
         let parent = ep.parentEndpointId
         const seen = new Set<number>()
