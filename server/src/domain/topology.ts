@@ -13,8 +13,14 @@ import { isSafeToken } from '../util/time.js'
 
 export const CONSUMER_UNIT_ID = 'consumer_unit'
 export const GRID_NODE_ID = 'grid_meter'
+/**
+ * The consumer unit's EV charger handle (and the node the Home page places on
+ * it). An EVSE is AC-coupled and may be bidirectional (V2G): + charging the car,
+ * - feeding the house. Not the `battery` role, which sits behind the inverter.
+ */
+export const EVSE_HANDLE = 'evse'
 
-export type StreamRole = 'grid' | 'solar' | 'load' | 'battery'
+export type StreamRole = 'grid' | 'solar' | 'load' | 'battery' | 'evse'
 
 /** A metered topology node that the power logger records. */
 export interface StreamInfo {
@@ -213,7 +219,7 @@ export class Topology extends EventEmitter {
       } else continue
       if (cuHandle === 'tariff') continue // the tariff source meters nothing
       const isGrid = other === GRID_NODE_ID || cuHandle === 'grid'
-      const role: StreamRole = isGrid ? 'grid' : cuHandle?.startsWith('solar') ? 'solar' : 'load'
+      const role: StreamRole = isGrid ? 'grid' : cuHandle?.startsWith('solar') ? 'solar' : cuHandle === EVSE_HANDLE ? 'evse' : 'load'
       if (!seen(other)) connected.push([other, role])
     }
 
@@ -241,7 +247,7 @@ export class Topology extends EventEmitter {
 
   /**
    * Appliances: the non-board end of any edge touching a distribution board,
-   * except the grid meter and grid/solar/battery/tariff handles (port of
+   * except the grid meter and grid/solar/battery/tariff/evse handles (port of
    * enumerate_appliances). Max 32, first-seen order.
    */
   appliances(): ApplianceInfo[] {
@@ -262,6 +268,7 @@ export class Topology extends EventEmitter {
       if (other === GRID_NODE_ID) continue
       if (handle && (handle.startsWith('grid') || handle.startsWith('solar') || handle.startsWith('battery'))) continue
       if (handle === 'tariff') continue // the tariff source meters nothing
+      if (handle === EVSE_HANDLE) continue // the EV charger is not a schedulable appliance
       if (!isSafeToken(other)) continue
       if (out.some(a => a.graphId === other)) continue
       if (out.length >= 32) break

@@ -25,6 +25,8 @@ function ConsumerUnitNode({ data }: { data: { label: string } }) {
       {/* The tariff source prices the grid import; it carries no power. */}
       <Handle type="target" position={Position.Left} id="tariff" style={{ top: '70%' }} />
       <Handle type="target" position={Position.Bottom} id="solar_input" />
+      {/* The EV charger's circuit (this server only): charges the car, or takes V2G output back. */}
+      <Handle type="source" position={Position.Bottom} id="evse" style={{ left: '80%' }} />
       {/* Fixed feed to the Unallocated node; not a circuit the user can wire. */}
       <Handle type="source" position={Position.Top} id="unallocated" isConnectable={false} />
       {/* Tall enough that the circuit handles on the right edge don't overlap. */}
@@ -316,6 +318,36 @@ function BatteryNode({ data }: { data: DeviceNodeData }) {
   )
 }
 
+// The EV charger on the consumer unit's `evse` circuit. Matter convention:
+// positive ActivePower = charging the car, negative = feeding the house (V2G).
+function EvseNode({ data }: { data: DeviceNodeData }) {
+  const w = data.power?.power
+  const discharging = w !== undefined && w < 0
+  let label = 'Idle'
+  let color = '#94a3b8'
+  let bg = '#f1f5f9'
+  if (w !== undefined && w !== 0) {
+    label = discharging ? `V2G ${fmt(Math.abs(w), 'W')}` : `Charging ${fmt(Math.abs(w), 'W')}`
+    color = discharging ? '#a32d2d' : '#3b6d11'
+    bg = discharging ? '#fcebeb' : '#eaf3de'
+  }
+  return (
+    <>
+      <Handle type="target" position={Position.Top} id="power-in" />
+      <div style={{ padding: '4px 10px', background: '#e0f2fe', borderBottom: '1px solid #bae6fd', fontSize: 12, fontWeight: 600, color: '#1e293b', whiteSpace: 'nowrap' }}>
+        🔌 {data.label}
+      </div>
+      <div style={{ minWidth: '100px', padding: '5px 10px', display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 8, rowGap: 2, fontSize: 12 }}>
+        <span style={{ color: '#94a3b8' }}>V</span><span style={{ textAlign: 'right' }}>{fmt(data.power?.voltage, 'V')}</span>
+        <span style={{ color: '#94a3b8' }}>I</span><span style={{ textAlign: 'right' }}>{fmt(data.power?.current, 'A')}</span>
+      </div>
+      <div style={{ minWidth: '120px', padding: '6px 10px', fontSize: 12, fontWeight: 600, color, background: bg, borderRadius: 4, margin: 6, textAlign: 'center' }}>
+        {label}
+      </div>
+    </>
+  )
+}
+
 // A Sub Consumer Unit: a sub-distribution board fed from one incoming feed
 // (power-in, left) that fans out across several circuit handles (circuit_1..
 // circuit_N, right) which loads hang off. This mirrors a real installation where
@@ -445,6 +477,7 @@ const nodeTypes = {
   solarInverter: SolarInverterNode,
   pvString: PvStringNode,
   battery: BatteryNode,
+  evse: EvseNode,
   subConsumerUnit: SubConsumerUnitNode,
   tariff: TariffNode,
   unallocated: UnallocatedNode,
