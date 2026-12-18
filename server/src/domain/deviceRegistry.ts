@@ -8,6 +8,7 @@ export const DT_AGGREGATOR = 0x000e
 export const DT_POWER_SOURCE = 0x0011
 export const DT_BRIDGED_NODE = 0x0013
 export const DT_SOLAR_POWER = 0x0017
+export const DT_EVSE = 0x050c
 export const DT_ELECTRICAL_SENSOR = 0x0510
 export const DEM_CLUSTER = 0x0098
 
@@ -190,6 +191,19 @@ export class DeviceRegistry {
       .filter(d => d.endpoints.some(e => e.deviceTypes.includes(DT_ELECTRICAL_SENSOR)))
       .map(d => d.nodeId)
   }
+}
+
+/** The endpoint itself, or its nearest parent, that carries the device type. */
+export function ancestorOfType(endpoints: readonly DeviceEndpoint[], endpointId: number, deviceType: number): DeviceEndpoint | undefined {
+  const seen = new Set<number>()
+  let cur = endpoints.find(e => e.endpointId === endpointId)
+  while (cur && !seen.has(cur.endpointId)) {
+    if (cur.deviceTypes.includes(deviceType)) return cur
+    seen.add(cur.endpointId)
+    const parent = cur.parentEndpointId
+    cur = parent === undefined ? undefined : endpoints.find(e => e.endpointId === parent)
+  }
+  return undefined
 }
 
 /**

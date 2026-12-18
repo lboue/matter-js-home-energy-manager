@@ -31,6 +31,8 @@ export interface StreamInfo {
   endpointId: number
   role: StreamRole
   isGrid: boolean
+  /** Where the state of charge is read, if not `endpointId`: an EV charger's EVSE endpoint. */
+  socEndpointId?: number
 }
 
 export interface ApplianceInfo {
@@ -100,8 +102,10 @@ export class Topology extends EventEmitter {
         const nid = n.settings.nodeId
         const eid = n.settings.endpointId
         if (withValues && typeof nid === 'number' && typeof eid === 'number') {
+          // An EV charger's state of charge comes from its EVSE endpoint.
+          const socEp = n.settings.evseEndpointId
           const vals = snap
-            .filter(v => v.valid && v.nodeId === nid && v.endpointId === eid)
+            .filter(v => v.valid && v.nodeId === nid && (v.endpointId === eid || v.endpointId === socEp))
             .map(v => ({ clusterId: v.clusterId, attributeId: v.attributeId, value: v.value }))
           if (vals.length) out.values = vals
         }
@@ -232,7 +236,10 @@ export class Topology extends EventEmitter {
       const nid = n?.settings.nodeId
       const eid = n?.settings.endpointId
       if (typeof nid === 'number' && typeof eid === 'number') {
-        out.push({ graphId: gid, nodeId: nid, endpointId: eid, role, isGrid: role === 'grid' })
+        const info: StreamInfo = { graphId: gid, nodeId: nid, endpointId: eid, role, isGrid: role === 'grid' }
+        const socEp = n?.settings.evseEndpointId
+        if (role === 'evse' && typeof socEp === 'number') info.socEndpointId = socEp
+        out.push(info)
       }
     }
     return out
