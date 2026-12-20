@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10
+
+- A meter that puts its tariff on the same endpoint as its power measurement (as the Matter spec does, or a bridged LiXee ZLinky) can now be picked under **Tariff** and **Carbon Intensity** after it was set as the **Grid Sensor**, and the other way round.
+- **Carbon Intensity** only lists Electrical Energy Tariff devices: the Matter spec publishes the Electrical Grid Conditions cluster from those, while Device Energy Management devices only read it.
+
 ## 0.2.9
 
 - New diagnostic route to see what a device reports for one endpoint: `GET /api/devices/<nodeId>/endpoints/<endpoint>/state` lists its clusters, and `?behavior=energyEvse` shows the Energy EVSE cluster's state with a `soc` summary, to check whether an EV charger can report the car's state of charge (the **SoCReporting** feature and the **StateOfCharge** value).

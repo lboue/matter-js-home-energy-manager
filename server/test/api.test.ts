@@ -155,6 +155,20 @@ describe('REST API', () => {
     expect((await app.inject({ method: 'GET', url: '/api/devices/endpoints?deviceTypeId=0x0510&within=x' })).statusCode).toBe(400)
   })
 
+  it('lists the endpoint of the grid meter and tariff as a carbon intensity source too', async () => {
+    const { app, hems } = await server()
+    await hems.devices.upsertFromInterrogation(13, { vendorName: 'V', productName: 'P' }, [
+      { endpointId: 0, label: '', deviceTypes: [0x0016], serverClusters: [], parts: [1], tags: [] },
+      { endpointId: 1, label: 'ZLinky', deviceTypes: [0x0013, 0x0513, 0x0510, 0x0511], serverClusters: [], parts: [], tags: [] },
+    ])
+    for (const url of ['/api/topology/grid', '/api/topology/tariff']) {
+      const put = await app.inject({ method: 'PUT', url, payload: { nodeId: 13, endpointId: 1, label: 'ZLinky' } })
+      expect(put.statusCode).toBe(200)
+    }
+    const res = await app.inject({ method: 'GET', url: '/api/devices/endpoints?deviceTypeId=0x0513' })
+    expect(res.json().endpoints).toMatchObject([{ nodeId: 13, endpointId: 1 }])
+  })
+
   it('answers the endpoint state diagnostic only with Matter running', async () => {
     const { app } = await server()
     expect((await app.inject({ method: 'GET', url: '/api/devices/x/endpoints/419/state' })).statusCode).toBe(400)

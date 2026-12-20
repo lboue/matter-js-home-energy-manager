@@ -2,7 +2,7 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { Hems } from '../../hems.js'
-import { DT_ELECTRICAL_SENSOR, DT_SOLAR_POWER, ancestorOfType } from '../../domain/deviceRegistry.js'
+import { DT_ELECTRICAL_ENERGY_TARIFF, DT_ELECTRICAL_SENSOR, DT_SOLAR_POWER, ancestorOfType } from '../../domain/deviceRegistry.js'
 import { CommissionError } from '../../matter/controller.js'
 import { EVSE_CLUSTER, EVSE_SOC } from '../../domain/valueCache.js'
 import { sendError } from '../http.js'
@@ -59,7 +59,10 @@ export function registerDeviceRoutes(app: FastifyInstance, hems: Hems): void {
    * appliances' linked devices (settings.device) instead of meters, so one
    * endpoint can be an appliance's meter and its device. With ?within= (one
    * device type), only endpoints that are, or sit under, an endpoint of that
-   * type: an EVSE's Electrical Sensor.
+   * type: an EVSE's Electrical Sensor. A match on Electrical Energy Tariff (the
+   * tariff and carbon intensity source) ignores meter claims: the spec's
+   * Electrical Meter puts Electrical Energy Tariff and Electrical Sensor on one
+   * endpoint, already claimed as the grid meter.
    */
   app.get('/api/devices/endpoints', async (req, reply) => {
     const raw = q(req).deviceTypeId
@@ -83,7 +86,8 @@ export function registerDeviceRoutes(app: FastifyInstance, hems: Hems): void {
       for (const ep of d.endpoints) {
         const matched = filters.find(f => ep.deviceTypes.includes(f))
         if (matched === undefined) continue
-        if (used.some(u => u.nodeId === d.nodeId && u.endpointId === ep.endpointId)) continue
+        const source = q(req).role !== 'device' && matched === DT_ELECTRICAL_ENERGY_TARIFF
+        if (!source && used.some(u => u.nodeId === d.nodeId && u.endpointId === ep.endpointId)) continue
         if (within !== undefined && !ancestorOfType(d.endpoints, ep.endpointId, within)) continue
         let label = ep.label || undefined
         let parent = ep.parentEndpointId
