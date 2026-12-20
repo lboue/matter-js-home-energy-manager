@@ -312,15 +312,16 @@ function TariffModal(props: EndpointModalProps) {
   )
 }
 
-// The carbon intensity source: an endpoint with the Electrical Grid Conditions
-// cluster, on an Electrical Energy Tariff or Device Energy Management device.
+// The carbon intensity source: an Electrical Energy Tariff endpoint, the only
+// device type with Electrical Grid Conditions as a server (a Device Energy
+// Management endpoint only consumes it, as a client).
 function GridConditionsModal(props: EndpointModalProps) {
   return (
     <EndpointSelectModal {...props}
       title="Select Carbon Intensity"
       description="Choose the device that publishes grid carbon intensity (Electrical Grid Conditions cluster)."
-      emptyText="No Electrical Energy Tariff or Device Energy Management devices found."
-      deviceTypeId="0x0513,0x050D"
+      emptyText="No Electrical Energy Tariff devices found."
+      deviceTypeId="0x0513"
       saveUrl="/api/topology/grid-conditions" />
   )
 }
